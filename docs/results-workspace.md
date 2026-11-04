@@ -22,8 +22,11 @@ or approving an export remains a separate action.
   serializing the entire record. The inspector shows up to 100 children per
   branch and 12 levels. Leaf previews are capped at 4,096 characters; explicit
   copying includes the complete selected value.
-- Display column choices are session/view state, not newly persisted settings.
-  Existing saved query settings continue to work independently.
+- Display column choices are remembered on this device for each connection,
+  database and collection, and shared by Browse and Filter & export. Reset display
+  columns removes that override and restores automatic page suggestions. Existing
+  saved query settings continue to work independently. See [column preference
+  scope and verification](result-column-preferences.md).
 - No credentials, live MongoDB data, network policy or write permissions changed.
   The richer fictional dataset exists only in the DEBUG synthetic fixture.
 

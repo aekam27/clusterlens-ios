@@ -10,7 +10,6 @@ struct FindWorkspaceView: View {
     @State private var rawMode = false
     @State private var rawFilter = "{}"
     @State private var fields = ""
-    @State private var resultColumns: [String] = []
     @State private var inspectedValue: InspectedValue?
     @State private var descending = false
     @State private var format: DataExportFormat = .json
@@ -116,9 +115,9 @@ struct FindWorkspaceView: View {
             }.disabled(busy)
             Section("Preview") {
                 Button("Apply filter and preview") { preview(start: true) }.disabled(busy)
-                if let page = previewState.page {
+                if let page = previewState.page, let session = previewState.session {
                     Text("Page \(previewState.pageNumber) · \(page.documents.count) documents")
-                    FindResultsView(documents: page.documents, columns: $resultColumns, useForQuery: { chosen in
+                    CollectionResultsView(documents: page.documents, context: FindPresetContext(connectionID: session.connectionID, database: database, collection: collection), useForQuery: { chosen in
                         fields = chosen.joined(separator: ", ")
                         message = "Column editor updated. Apply the filter or review an export to use these fields."
                     }, inspectValue: { inspectedValue = $0 })

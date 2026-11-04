@@ -29,6 +29,7 @@
 		821089F57678FA96112A7DDE /* MongoDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C23029E94896C861969DB84 /* MongoDirectClient.swift */; };
 		869B2D9A1059ADD761D57799 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3056862CD3ED20CDC0FE55F /* MainTabView.swift */; };
 		8A69C8766049FCBD3819A5EB /* BrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA88658B68633C55A9A7DFC4 /* BrowseView.swift */; };
+		8D286092910330931C892C43 /* ResultColumnStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C5415C72E11AE02A5759737 /* ResultColumnStoreTests.swift */; };
 		98E4EF688F57C217D47C6B10 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 125C8C3FFDEB00F7B8E405CA /* Theme.swift */; };
 		993B91D48966D5954870A8BF /* MongoCDriver.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7DB81C07B8D0CF0D82F38B74 /* MongoCDriver.xcframework */; };
 		9AADFAE5E6F49BB31DEFBD23 /* ResultsWorkflowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501128E494805A66EB77E907 /* ResultsWorkflowTests.swift */; };
@@ -39,6 +40,7 @@
 		D339426C920D7D1CBD6ED9C9 /* ClusterLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C1268CDA861F64BBDEA989 /* ClusterLensTests.swift */; };
 		D3849354D7ADC1DAF6F2A1B7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E679A959603140B8563E7F2 /* Models.swift */; };
 		D7A3AE60009C455B61117F71 /* ResultProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6ACC5B3AF6673B50159F0AF /* ResultProjection.swift */; };
+		DB07BA61788045E0A71F8953 /* ResultColumnStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335A26A25C2D991BD8D3E030 /* ResultColumnStore.swift */; };
 		EAE3B5B58F1178DF42503464 /* FindPresetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEDFF4C55B14E07C573D66CC /* FindPresetTests.swift */; };
 		FA1313E4B9AAD7E64DCA2F17 /* cacert.pem in Resources */ = {isa = PBXBuildFile; fileRef = D171B70B0B3B38FFE6E576A3 /* cacert.pem */; };
 /* End PBXBuildFile section */
@@ -80,10 +82,12 @@
 		1349860EF9C439BCCB2132E3 /* QueryWorkbenchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueryWorkbenchView.swift; sourceTree = "<group>"; };
 		1A3E7ED2A05680EBD2E7B016 /* DataExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataExport.swift; sourceTree = "<group>"; };
 		2B92646E7A258B4ED20E9B8E /* FindResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindResultsView.swift; sourceTree = "<group>"; };
+		335A26A25C2D991BD8D3E030 /* ResultColumnStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultColumnStore.swift; sourceTree = "<group>"; };
 		404C7ECAD6591F1176A233D8 /* FindExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindExportTests.swift; sourceTree = "<group>"; };
 		40AD8AFDEB6911335F957BB3 /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
 		46250792C3541D7556F0D32D /* ClusterLensUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ClusterLensUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4A21F9E8593E010B247517D7 /* ClusterLensTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ClusterLensTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4C5415C72E11AE02A5759737 /* ResultColumnStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultColumnStoreTests.swift; sourceTree = "<group>"; };
 		501128E494805A66EB77E907 /* ResultsWorkflowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsWorkflowTests.swift; sourceTree = "<group>"; };
 		503C6F0F9E14228CD097A393 /* ConnectionManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionManagerView.swift; sourceTree = "<group>"; };
 		5ED9BD8CC36FBE466990882A /* MongoConnectionString.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MongoConnectionString.swift; sourceTree = "<group>"; };
@@ -180,6 +184,7 @@
 				C9CC5F83F348A1D9ED2FDBF7 /* MongoBridge.h */,
 				5ED9BD8CC36FBE466990882A /* MongoConnectionString.swift */,
 				9C23029E94896C861969DB84 /* MongoDirectClient.swift */,
+				335A26A25C2D991BD8D3E030 /* ResultColumnStore.swift */,
 				B6ACC5B3AF6673B50159F0AF /* ResultProjection.swift */,
 				125C8C3FFDEB00F7B8E405CA /* Theme.swift */,
 			);
@@ -276,6 +281,7 @@
 				62C1268CDA861F64BBDEA989 /* ClusterLensTests.swift */,
 				404C7ECAD6591F1176A233D8 /* FindExportTests.swift */,
 				FEDFF4C55B14E07C573D66CC /* FindPresetTests.swift */,
+				4C5415C72E11AE02A5759737 /* ResultColumnStoreTests.swift */,
 				C0D599C1B7A9C2DB5ACE4794 /* ResultProjectionTests.swift */,
 			);
 			path = ClusterLensTests;
@@ -414,6 +420,7 @@
 				D339426C920D7D1CBD6ED9C9 /* ClusterLensTests.swift in Sources */,
 				30453D1DBC499CE59F1898A3 /* FindExportTests.swift in Sources */,
 				EAE3B5B58F1178DF42503464 /* FindPresetTests.swift in Sources */,
+				8D286092910330931C892C43 /* ResultColumnStoreTests.swift in Sources */,
 				A62BD60523113D937D54E29C /* ResultProjectionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -441,6 +448,7 @@
 				53CA5B632A17B8A14020A7DA /* MongoConnectionString.swift in Sources */,
 				821089F57678FA96112A7DDE /* MongoDirectClient.swift in Sources */,
 				58C089AE8197A8C93EA8F340 /* QueryWorkbenchView.swift in Sources */,
+				DB07BA61788045E0A71F8953 /* ResultColumnStore.swift in Sources */,
 				D7A3AE60009C455B61117F71 /* ResultProjection.swift in Sources */,
 				71729ECF9FEABD3DCC9A7FF3 /* SavedFindPresetsView.swift in Sources */,
 				78EB4A66AA35761DAB87BADA /* SettingsView.swift in Sources */,

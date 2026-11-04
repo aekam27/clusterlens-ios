@@ -1,6 +1,39 @@
 import SwiftUI
 import UIKit
 
+// Shared scope and failure handling keep Browse and Filter & export in sync.
+struct CollectionResultsView: View {
+    @EnvironmentObject private var model: AppModel
+    let documents: [JSONValue]
+    let context: FindPresetContext
+    var useForQuery: (([String]) -> Void)? = nil
+    var inspectValue: (InspectedValue) -> Void
+    @State private var saveError: String?
+
+    private var columns: Binding<[String]> {
+        Binding(get: { model.resultColumns(in: context) }, set: { fields in
+            do { try model.setResultColumns(fields, in: context); saveError = nil }
+            catch { saveError = error.localizedDescription }
+        })
+    }
+
+    var body: some View {
+        if !documents.isEmpty {
+            if let error = saveError ?? model.columnStorageError {
+                Text(error).font(.caption).foregroundStyle(.red).accessibilityIdentifier("resultColumnStorageError")
+                Button("Retry display-column storage") { model.reloadResultColumns(); saveError = nil }
+            } else {
+                Text(model.resultColumns(in: context).isEmpty
+                     ? "Automatic display columns. Choose Columns to remember a selection for this collection."
+                     : (model.isSyntheticUI ? "Columns remembered for this fictional collection during this session."
+                        : "Display columns saved on this device for this connection and collection."))
+                    .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("resultColumnStorageStatus")
+            }
+        }
+        FindResultsView(documents: documents, columns: columns, useForQuery: useForQuery, inspectValue: inspectValue)
+    }
+}
+
 struct FindResultsView: View {
     let documents: [JSONValue]
     @Binding var columns: [String]
@@ -34,7 +67,8 @@ struct FindResultsView: View {
                         .accessibilityIdentifier("resultColumn_\(field)")
                         .disabled((displayed.count == 1 && displayed.contains(field)) || (displayed.count == ResultProjection.maximumColumns && !displayed.contains(field)))
                     }
-                    Button("Reset display columns") { columns = ResultProjection.initialColumns(from: suggestions) }
+                    Button("Reset display columns") { columns = [] }
+                        .accessibilityIdentifier("resetDisplayColumns")
                 } label: { Label("Columns (\(displayed.count))", systemImage: "slider.horizontal.3") }
                 .accessibilityIdentifier("resultColumns")
             }

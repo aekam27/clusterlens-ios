@@ -12,6 +12,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var savedFindPresets: [SavedFindPreset] = []
     @Published private(set) var presetStorageError: String?
     private var presetStore: FindPresetStore?
+    @Published private(set) var resultColumnPreferences: [ResultColumnPreference] = []
+    @Published private(set) var columnStorageError: String?
+    private var columnStore: ResultColumnStore?
     @Published private(set) var writesUnlocked = false
     @Published private(set) var isBootstrapping = true
     @Published var globalError: String?
@@ -30,9 +33,12 @@ final class AppModel: ObservableObject {
     private(set) var isSyntheticUI = false
     #if DEBUG
     private var fixtureOffsets: [UUID: Int] = [:]
-    init(syntheticUI: Bool = ProcessInfo.processInfo.arguments.contains("--synthetic-ui"), presetStore: FindPresetStore? = nil) {
+    private var syntheticConnectionID: UUID?
+    init(syntheticUI: Bool = ProcessInfo.processInfo.arguments.contains("--synthetic-ui"), presetStore: FindPresetStore? = nil, columnStore: ResultColumnStore? = nil, syntheticConnectionID: UUID? = nil) {
         isSyntheticUI = syntheticUI
         self.presetStore = presetStore ?? (syntheticUI ? FindPresetStore(fileURL: nil) : nil)
+        self.columnStore = columnStore ?? (syntheticUI ? ResultColumnStore(fileURL: nil) : nil)
+        self.syntheticConnectionID = syntheticConnectionID
     }
     #endif
 
@@ -61,17 +67,19 @@ final class AppModel: ObservableObject {
         didBootstrap = true
         #if DEBUG
         if isSyntheticUI {
-            let fixture = ConnectionProfile(name: "Synthetic QA", host: "Fixtures · no database", usesSRV: false)
+            let fixture = ConnectionProfile(id: syntheticConnectionID ?? UUID(), name: "Synthetic QA", host: "Fixtures · no database", usesSRV: false)
             profiles = [fixture]
             activeProfileID = fixture.id
             await reconnect(fixture.id)
             reloadFindPresets()
+            reloadResultColumns()
             isBootstrapping = false
             return
         }
         #endif
         history = loadHistory()
         reloadFindPresets()
+        reloadResultColumns()
 
         if let stored = loadConnectionState(), !stored.profiles.isEmpty {
             profiles = stored.profiles
@@ -334,6 +342,37 @@ final class AppModel: ObservableObject {
     }
     #endif
 
+    func reloadResultColumns() {
+        do {
+            let store = try resultColumnStore()
+            try store.load()
+            resultColumnPreferences = store.preferences
+            columnStorageError = nil
+        } catch { columnStorageError = error.localizedDescription }
+    }
+
+    func resultColumns(in context: FindPresetContext) -> [String] {
+        guard activeProfileID == context.connectionID else { return [] }
+        return resultColumnPreferences.first { $0.context == context }?.fields ?? []
+    }
+
+    func setResultColumns(_ fields: [String], in context: FindPresetContext) throws {
+        guard activeProfileID == context.connectionID, profiles.contains(where: { $0.id == context.connectionID }) else {
+            throw FindQuery.invalid("The active connection changed. Reopen the intended collection before changing display columns.")
+        }
+        let store = try resultColumnStore()
+        try store.set(fields, in: context)
+        resultColumnPreferences = store.preferences
+    }
+
+    private func resultColumnStore() throws -> ResultColumnStore {
+        if let columnStore { return columnStore }
+        guard let directory = applicationDirectory else { throw FindQuery.invalid("Local display-column storage is unavailable.") }
+        let store = ResultColumnStore(fileURL: directory.appendingPathComponent("result-columns.json"))
+        columnStore = store
+        return store
+    }
+
     func reloadFindPresets() {
         do {
             let store = try findPresetStore()
@@ -499,7 +538,7 @@ final class AppModel: ObservableObject {
         history.removeAll { $0.connectionID == id }
         saveHistory()
 
-        var presetCleanupError: String?
+        var cleanupErrors: [String] = []
         do {
             let store = try findPresetStore()
             try store.removeConnection(id)
@@ -507,7 +546,15 @@ final class AppModel: ObservableObject {
         } catch {
             // Credential removal has already succeeded and must not depend on
             // preset storage. Preserve unreadable data and report incomplete cleanup.
-            presetCleanupError = "Connection removed, but its saved queries could not be deleted. The local preset file was preserved. \(error.localizedDescription)"
+            cleanupErrors.append("Connection removed, but its saved queries could not be deleted. The local preset file was preserved. \(error.localizedDescription)")
+        }
+
+        do {
+            let store = try resultColumnStore()
+            try store.removeConnection(id)
+            resultColumnPreferences = store.preferences
+        } catch {
+            cleanupErrors.append("Connection removed, but its display columns could not be deleted. The local preferences file was preserved. \(error.localizedDescription)")
         }
 
         if activeProfileID == id {
@@ -520,7 +567,7 @@ final class AppModel: ObservableObject {
         if let activeProfileID, clients[activeProfileID] == nil {
             await reconnect(activeProfileID)
         }
-        if let presetCleanupError { globalError = presetCleanupError }
+        if !cleanupErrors.isEmpty { globalError = cleanupErrors.joined(separator: "\n") }
     }
 
     private func activeClient() throws -> MongoDirectClient {

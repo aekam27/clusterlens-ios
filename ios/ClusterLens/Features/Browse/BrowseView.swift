@@ -212,7 +212,6 @@ private struct CollectionBrowserView: View {
     @State private var pageTask: Task<Void, Never>?
     @State private var isLoading = false
     @State private var didStart = false
-    @State private var resultColumns: [String] = []
     @State private var inspectedValue: InspectedValue?
     @State private var message: String?
 
@@ -246,9 +245,9 @@ private struct CollectionBrowserView: View {
                 }
             }
 
-            if let page = window.page {
+            if let page = window.page, let session {
                 Section("Page \(window.pageNumber) · \(page.documents.count) \(page.documents.count == 1 ? "document" : "documents") · \(window.documentsSeen) seen") {
-                    FindResultsView(documents: page.documents, columns: $resultColumns, inspectValue: { inspectedValue = $0 })
+                    CollectionResultsView(documents: page.documents, context: FindPresetContext(connectionID: session.connectionID, database: database, collection: collection), inspectValue: { inspectedValue = $0 })
                     if page.documents.isEmpty { Text("No documents found.").foregroundStyle(.secondary) }
                     if !page.hasMore && !page.documents.isEmpty {
                         Text("End of this cursor.").font(.caption).foregroundStyle(.secondary)
