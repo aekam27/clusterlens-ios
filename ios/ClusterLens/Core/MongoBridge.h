@@ -30,6 +30,8 @@ char *cl_mongo_browse_start(CLMongoClientRef client, const char *database,
                            const char *collection, char **error_message);
 char *cl_mongo_browse_filtered(CLMongoClientRef client, const char *database,
                               const char *collection, const char *query_json, char **error_message);
+char *cl_mongo_explain_find(CLMongoClientRef client, const char *database,
+                            const char *collection, const char *query_json, char **error_message);
 char *cl_mongo_browse_next(CLMongoClientRef client, char **error_message);
 void cl_mongo_browse_close(CLMongoClientRef client);
 

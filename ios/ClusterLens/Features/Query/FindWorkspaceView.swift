@@ -11,6 +11,8 @@ struct FindWorkspaceView: View {
     @State private var rawFilter = "{}"
     @State private var fields = ""
     @State private var inspectedValue: InspectedValue?
+    @State private var planRequest: FindPlanRequest?
+    @State private var planInputError: String?
     @State private var descending = false
     @State private var format: DataExportFormat = .json
     @State private var rowLimit = "1000"
@@ -114,6 +116,18 @@ struct FindWorkspaceView: View {
                 Text("Live scan with simple collation; concurrent changes can affect results.").font(.caption).foregroundStyle(.secondary)
             }.disabled(busy)
             Section("Preview") {
+                Button("Explain query plan") {
+                    do {
+                        guard let context = presetContext else { throw ClientError.notConnected }
+                        planRequest = try FindPlanRequest(context: context, query: query())
+                        planInputError = nil
+                    } catch { planInputError = error.localizedDescription }
+                }
+                .disabled(busy)
+                .accessibilityHint("Shows MongoDB’s winning plan for the current filter, columns and sort")
+                if let planInputError {
+                    Text(planInputError).font(.footnote).foregroundStyle(.red)
+                }
                 Button("Apply filter and preview") { preview(start: true) }.disabled(busy)
                 if let page = previewState.page, let session = previewState.session {
                     Text("Page \(previewState.pageNumber) · \(page.documents.count) documents")
@@ -149,6 +163,7 @@ struct FindWorkspaceView: View {
         }
         .navigationTitle("Filter & export").navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .sheet(item: $planRequest) { request in FindPlanView(request: request) }
         .sheet(item: $inspectedValue) { ResultInspector(value: $0) }
         .sheet(isPresented: $showsSavedQueries) {
             if let context = presetContext {

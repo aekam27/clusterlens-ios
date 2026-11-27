@@ -41,7 +41,10 @@
 		D3849354D7ADC1DAF6F2A1B7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E679A959603140B8563E7F2 /* Models.swift */; };
 		D7A3AE60009C455B61117F71 /* ResultProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6ACC5B3AF6673B50159F0AF /* ResultProjection.swift */; };
 		DB07BA61788045E0A71F8953 /* ResultColumnStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335A26A25C2D991BD8D3E030 /* ResultColumnStore.swift */; };
+		DEA95B1FBBD1B6B3B4E65796 /* FindPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB1D1DDB1C0DAFBCB9CC247 /* FindPlanTests.swift */; };
+		E26674D9CFD34073BFC7478C /* FindPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752E6C15A9BDC3D9364BF04D /* FindPlan.swift */; };
 		EAE3B5B58F1178DF42503464 /* FindPresetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEDFF4C55B14E07C573D66CC /* FindPresetTests.swift */; };
+		F52A31A6B0A2E0F51136AF80 /* FindPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644881966C44DE69BE8EEFFA /* FindPlanView.swift */; };
 		FA1313E4B9AAD7E64DCA2F17 /* cacert.pem in Resources */ = {isa = PBXBuildFile; fileRef = D171B70B0B3B38FFE6E576A3 /* cacert.pem */; };
 /* End PBXBuildFile section */
 
@@ -92,18 +95,21 @@
 		503C6F0F9E14228CD097A393 /* ConnectionManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionManagerView.swift; sourceTree = "<group>"; };
 		5ED9BD8CC36FBE466990882A /* MongoConnectionString.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MongoConnectionString.swift; sourceTree = "<group>"; };
 		62C1268CDA861F64BBDEA989 /* ClusterLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClusterLensTests.swift; sourceTree = "<group>"; };
+		644881966C44DE69BE8EEFFA /* FindPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindPlanView.swift; sourceTree = "<group>"; };
 		68E535FFD9514F43B110D291 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6D7E384A5E61C1DF1302F73D /* SavedFindPresetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedFindPresetsView.swift; sourceTree = "<group>"; };
 		6FDB2453D71CDC44D6169A14 /* FindPresetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindPresetStore.swift; sourceTree = "<group>"; };
 		710F83D3BE56CBC883ECA263 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7154ECFB616E1CF4EDFFCA99 /* FindWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindWorkspaceView.swift; sourceTree = "<group>"; };
 		740559154C96FB24D2BAAAE6 /* CollectionActionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionActionsView.swift; sourceTree = "<group>"; };
+		752E6C15A9BDC3D9364BF04D /* FindPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindPlan.swift; sourceTree = "<group>"; };
 		7DB81C07B8D0CF0D82F38B74 /* MongoCDriver.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MongoCDriver.xcframework; path = Vendor/MongoCDriver.xcframework; sourceTree = "<group>"; };
 		850692AFD88CF70602DC4C71 /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
 		8D297146B6A1BBAE8267ECFC /* OpenSSLiOS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = OpenSSLiOS.xcframework; path = Vendor/OpenSSLiOS.xcframework; sourceTree = "<group>"; };
 		8E7284FB6FB2F8D8278E2681 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		9C23029E94896C861969DB84 /* MongoDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MongoDirectClient.swift; sourceTree = "<group>"; };
 		9E679A959603140B8563E7F2 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		ADB1D1DDB1C0DAFBCB9CC247 /* FindPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindPlanTests.swift; sourceTree = "<group>"; };
 		AE79386A7CB6A3A71C641388 /* ClusterLensApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClusterLensApp.swift; sourceTree = "<group>"; };
 		B3056862CD3ED20CDC0FE55F /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		B6ACC5B3AF6673B50159F0AF /* ResultProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultProjection.swift; sourceTree = "<group>"; };
@@ -145,6 +151,7 @@
 		227667E704A3D1919BE4BF22 /* Query */ = {
 			isa = PBXGroup;
 			children = (
+				644881966C44DE69BE8EEFFA /* FindPlanView.swift */,
 				2B92646E7A258B4ED20E9B8E /* FindResultsView.swift */,
 				7154ECFB616E1CF4EDFFCA99 /* FindWorkspaceView.swift */,
 				1349860EF9C439BCCB2132E3 /* QueryWorkbenchView.swift */,
@@ -175,6 +182,7 @@
 			children = (
 				68E535FFD9514F43B110D291 /* AppModel.swift */,
 				1A3E7ED2A05680EBD2E7B016 /* DataExport.swift */,
+				752E6C15A9BDC3D9364BF04D /* FindPlan.swift */,
 				6FDB2453D71CDC44D6169A14 /* FindPresetStore.swift */,
 				B78B15D8C4676940E628A1F0 /* FindQuery.swift */,
 				850692AFD88CF70602DC4C71 /* JSONValue.swift */,
@@ -280,6 +288,7 @@
 			children = (
 				62C1268CDA861F64BBDEA989 /* ClusterLensTests.swift */,
 				404C7ECAD6591F1176A233D8 /* FindExportTests.swift */,
+				ADB1D1DDB1C0DAFBCB9CC247 /* FindPlanTests.swift */,
 				FEDFF4C55B14E07C573D66CC /* FindPresetTests.swift */,
 				4C5415C72E11AE02A5759737 /* ResultColumnStoreTests.swift */,
 				C0D599C1B7A9C2DB5ACE4794 /* ResultProjectionTests.swift */,
@@ -419,6 +428,7 @@
 			files = (
 				D339426C920D7D1CBD6ED9C9 /* ClusterLensTests.swift in Sources */,
 				30453D1DBC499CE59F1898A3 /* FindExportTests.swift in Sources */,
+				DEA95B1FBBD1B6B3B4E65796 /* FindPlanTests.swift in Sources */,
 				EAE3B5B58F1178DF42503464 /* FindPresetTests.swift in Sources */,
 				8D286092910330931C892C43 /* ResultColumnStoreTests.swift in Sources */,
 				A62BD60523113D937D54E29C /* ResultProjectionTests.swift in Sources */,
@@ -435,6 +445,8 @@
 				CBF8F1273BFF9E1E91C572E0 /* CollectionActionsView.swift in Sources */,
 				0BD5195D7977103934FFBF8B /* ConnectionManagerView.swift in Sources */,
 				1DC85328BC2522D82EB16C72 /* DataExport.swift in Sources */,
+				E26674D9CFD34073BFC7478C /* FindPlan.swift in Sources */,
+				F52A31A6B0A2E0F51136AF80 /* FindPlanView.swift in Sources */,
 				2EC00289D7644837CF16CDC3 /* FindPresetStore.swift in Sources */,
 				1D052A99FA333856A1B77295 /* FindQuery.swift in Sources */,
 				015BF9C49C7EDD76882BE687 /* FindResultsView.swift in Sources */,

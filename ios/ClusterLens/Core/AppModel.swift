@@ -246,6 +246,28 @@ final class AppModel: ObservableObject {
                                        database: database, collection: collection, client: client, query: query)
     }
 
+    func explainFind(_ request: FindPlanRequest) async throws -> FindPlan {
+        let context = request.context
+        guard activeProfileID == context.connectionID else { throw ClientError.notConnected }
+        let client = try activeClient()
+        let plan: FindPlan
+        #if DEBUG
+        if isSyntheticUI {
+            try await Task.sleep(for: .milliseconds(context.collection == "slow" ? 3000 : 100))
+            if context.collection == "error" { throw ClientError.mongo("Synthetic planner failure.") }
+            // A labelled display fixture, independent of the filter and server planner.
+            plan = try FindPlan(plannerJSON: #"{"winningPlan":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","indexName":"_id_"}}}"#)
+        } else {
+            plan = try await client.explainFind(database: context.database, collection: context.collection, query: request.query)
+        }
+        #else
+        plan = try await client.explainFind(database: context.database, collection: context.collection, query: request.query)
+        #endif
+        try Task.checkCancellation()
+        guard activeProfileID == context.connectionID, clients[context.connectionID] === client else { throw CancellationError() }
+        return plan
+    }
+
     func loadBrowsePage(_ session: CollectionBrowseSession, start: Bool) async throws -> CollectionPage {
         guard activeProfileID == session.connectionID, clients[session.connectionID] === session.client,
               connectionStates[session.connectionID] == .connected else { throw ClientError.notConnected }

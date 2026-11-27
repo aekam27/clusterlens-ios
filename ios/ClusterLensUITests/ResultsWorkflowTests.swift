@@ -89,6 +89,56 @@ final class ResultsWorkflowTests: XCTestCase {
         app.terminate()
     }
 
+    func testExplainFromFilterEditorShowsWinningIndexAndRawPlan() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--synthetic-ui"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["fixture_store"].waitForExistence(timeout: 10))
+        app.staticTexts["fixture_store"].tap()
+        app.staticTexts["orders"].tap()
+        XCTAssertTrue(app.buttons["resultColumns"].waitForExistence(timeout: 10))
+        app.buttons["Filter & export"].tap()
+        func reveal(_ control: XCUIElement) {
+            let top = app.navigationBars.firstMatch.frame.maxY + 8
+            for _ in 0..<6 {
+                let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.tabBars.firstMatch.frame.minY
+                if control.exists && control.isHittable && control.frame.midY > top && control.frame.midY < bottom - 8 { return }
+                if control.exists && control.frame.midY < top { app.swipeDown(velocity: .slow) }
+                else { app.swipeUp(velocity: .slow) }
+            }
+            XCTAssertTrue(control.isHittable)
+        }
+        let columns = app.textFields["Selected columns"]
+        reveal(columns)
+        columns.tap()
+        columns.typeText("status")
+        let order = app.switches["_id descending"]
+        reveal(order)
+        order.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(order.value as? String, "1")
+        let explain = app.buttons["Explain query plan"]
+        reveal(explain)
+        explain.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic plan fixture"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "IXSCAN", "_id_")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Find settings"].tap()
+        let settings = app.staticTexts["planSettingsJSON"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 3))
+        XCTAssertTrue(settings.label.contains("status"))
+        XCTAssertTrue(settings.label.contains("-1"))
+        app.buttons["Find settings"].tap()
+        capture(app, "Find Explain — winning plan and index, synthetic fixture")
+        app.buttons["Raw planner JSON"].tap()
+        let raw = app.staticTexts["rawPlanJSON"]
+        XCTAssertTrue(raw.waitForExistence(timeout: 4))
+        XCTAssertTrue(raw.label.contains("winningPlan") && raw.label.contains("IXSCAN"))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(explain.waitForExistence(timeout: 4))
+        XCTAssertEqual(order.value as? String, "1")
+    }
+
     private func capture(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)

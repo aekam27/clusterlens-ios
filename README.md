@@ -144,6 +144,8 @@ Each page holds at most 20 documents and 4 MiB of serialized document JSON. The 
 
 The cursor closes on exhaustion, errors, cancellation, leaving the browser, backgrounding, or disconnect. Cancellation is cooperative: active I/O must return or time out. Failures and cursor expiry require Restart; there is no automatic query replay. This live scan is not a snapshot. Concurrent changes may produce omissions/repeats; `_id` ties across shards have server-defined tie ordering. Driver receive buffers, decoded Swift values, and temporary formatting allocations are outside the JSON byte budget. See [resource limits and validation gates](docs/production-foundation-audit.md#third-local-checkpoint--paged-collection-browsing).
 
+In **Filter & export**, tap **Explain query plan** to inspect the current filter, selected fields and `_id` ordering. ClusterLens requests `queryPlanner` with a 10-second server limit. The sheet shows the winning stages and index names. **Raw planner JSON** preserves BSON field order, and you can continue an open preview after closing the plan.
+
 ### Exact numeric values
 
 Native results use canonical Extended JSON, so BSON numeric types survive display, copying, and reuse:

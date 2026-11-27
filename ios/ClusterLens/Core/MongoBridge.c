@@ -482,22 +482,50 @@ cl_mongo_browse_close(CLMongoClientRef reference)
    client->browse_cursor = NULL;
 }
 
-static void
-cl_browse_options(bson_t *options)
+// Preview and Explain share the exact validated find shape. The caller puts the
+// time budget on the outer command that it dispatches.
+static bool
+cl_build_find(const char *collection, const char *query_json, bson_t *find, char **error_message)
 {
-   bson_init(options);
-   bson_t sort = BSON_INITIALIZER;
-   BSON_APPEND_INT32(&sort, "_id", 1);
-   BSON_APPEND_DOCUMENT(options, "sort", &sort);
-   bson_destroy(&sort);
-   // Binary string ordering avoids locale-equivalent _id sort boundaries.
-   bson_t collation = BSON_INITIALIZER;
-   BSON_APPEND_UTF8(&collation, "locale", "simple");
-   BSON_APPEND_DOCUMENT(options, "collation", &collation);
-   bson_destroy(&collation);
-   BSON_APPEND_INT32(options, "batchSize", CL_BROWSE_PAGE_SIZE + 1);
-   BSON_APPEND_INT64(options, "maxTimeMS", CL_READ_MAX_TIME_MS);
-   // No skip, limit, noCursorTimeout, or requery-based continuation.
+   if (strlen(query_json) > CL_MAX_INPUT_BYTES) {
+      cl_set_error(error_message, "Query input exceeds the 256 KiB mobile limit.");
+      return false;
+   }
+   bson_error_t error;
+   bson_t *query = bson_new_from_json((const uint8_t *)query_json, -1, &error);
+   if (!query) {
+      cl_set_error(error_message, "Invalid Extended JSON: %s", error.message);
+      return false;
+   }
+   if (cl_contains_javascript(query)) {
+      cl_set_error(error_message, "Server-side JavaScript is not supported.");
+      bson_destroy(query);
+      return false;
+   }
+
+   bson_t filter, projection, sort;
+   bool has_filter = cl_document_value(query, "filter", &filter);
+   bool has_projection = cl_document_value(query, "projection", &projection);
+   bool has_sort = cl_document_value(query, "sort", &sort);
+   bool valid = has_filter && has_projection && has_sort;
+   if (valid) {
+      BSON_APPEND_UTF8(find, "find", collection);
+      BSON_APPEND_DOCUMENT(find, "filter", &filter);
+      BSON_APPEND_DOCUMENT(find, "projection", &projection);
+      BSON_APPEND_DOCUMENT(find, "sort", &sort);
+      bson_t collation;
+      BSON_APPEND_DOCUMENT_BEGIN(find, "collation", &collation);
+      BSON_APPEND_UTF8(&collation, "locale", "simple");
+      bson_append_document_end(find, &collation);
+      BSON_APPEND_INT32(find, "batchSize", CL_BROWSE_PAGE_SIZE + 1);
+   } else {
+      cl_set_error(error_message, "Filter, projection and sort must be objects.");
+   }
+   if (has_filter) bson_destroy(&filter);
+   if (has_projection) bson_destroy(&projection);
+   if (has_sort) bson_destroy(&sort);
+   bson_destroy(query);
+   return valid;
 }
 
 char *
@@ -566,6 +594,13 @@ failure:
    return NULL;
 }
 
+static void
+cl_browse_options(const bson_t *find, bson_t *options)
+{
+   bson_copy_to_excluding_noinit(find, options, "find", "filter", NULL);
+   BSON_APPEND_INT64(options, "maxTimeMS", CL_READ_MAX_TIME_MS);
+}
+
 char *
 cl_mongo_browse_filtered(CLMongoClientRef reference, const char *database_name,
                          const char *collection_name, const char *query_json, char **error_message)
@@ -575,44 +610,58 @@ cl_mongo_browse_filtered(CLMongoClientRef reference, const char *database_name,
       cl_set_error(error_message, "The browsing request is incomplete.");
       return NULL;
    }
-   if (strlen(query_json) > CL_MAX_INPUT_BYTES) {
-      cl_set_error(error_message, "Query input exceeds the 256 KiB mobile limit.");
-      return NULL;
-   }
-   bson_error_t error;
-   bson_t *query = bson_new_from_json((const uint8_t *)query_json, -1, &error);
-   if (!query) { cl_set_error(error_message, "Invalid Extended JSON: %s", error.message); return NULL; }
-   if (cl_contains_javascript(query)) {
-      cl_set_error(error_message, "Server-side JavaScript is not supported.");
-      bson_destroy(query); return NULL;
-   }
-   bson_t filter, projection, sort;
-   bool has_filter = cl_document_value(query, "filter", &filter);
-   bool has_projection = cl_document_value(query, "projection", &projection);
-   bool has_sort = cl_document_value(query, "sort", &sort);
+   bson_t find = BSON_INITIALIZER;
    char *result = NULL;
-   if (!has_filter || !has_projection || !has_sort) {
-      cl_set_error(error_message, "Filter, projection and sort must be objects.");
-   } else {
+   if (cl_build_find(collection_name, query_json, &find, error_message)) {
+      bson_t filter, options = BSON_INITIALIZER;
+      cl_document_value(&find, "filter", &filter);
+      cl_browse_options(&find, &options);
       cl_mongo_browse_close(client);
       mongoc_collection_t *collection = mongoc_client_get_collection(client->value, database_name, collection_name);
-      bson_t options;
-      cl_browse_options(&options);
-      // Replace the default sort without creating duplicate BSON keys.
-      bson_t filtered_options = BSON_INITIALIZER;
-      bson_copy_to_excluding_noinit(&options, &filtered_options, "sort", NULL);
-      BSON_APPEND_DOCUMENT(&filtered_options, "sort", &sort);
-      BSON_APPEND_DOCUMENT(&filtered_options, "projection", &projection);
-      client->browse_cursor = mongoc_collection_find_with_opts(collection, &filter, &filtered_options, NULL);
-      bson_destroy(&filtered_options);
-      bson_destroy(&options);
+      client->browse_cursor = mongoc_collection_find_with_opts(collection, &filter, &options, NULL);
       mongoc_collection_destroy(collection);
+      bson_destroy(&options);
+      bson_destroy(&filter);
       result = cl_mongo_browse_next(client, error_message);
    }
-   if (has_filter) bson_destroy(&filter);
-   if (has_projection) bson_destroy(&projection);
-   if (has_sort) bson_destroy(&sort);
-   bson_destroy(query);
+   bson_destroy(&find);
+   return result;
+}
+
+char *
+cl_mongo_explain_find(CLMongoClientRef reference, const char *database_name,
+                      const char *collection_name, const char *query_json, char **error_message)
+{
+   CLMongoClient *client = reference;
+   if (!client || !client->value || !database_name || !collection_name || !query_json) {
+      cl_set_error(error_message, "The query plan request is incomplete.");
+      return NULL;
+   }
+   char *result = NULL;
+   bson_t find = BSON_INITIALIZER;
+   if (cl_build_find(collection_name, query_json, &find, error_message)) {
+      bson_t command = BSON_INITIALIZER;
+      BSON_APPEND_DOCUMENT(&command, "explain", &find);
+      BSON_APPEND_UTF8(&command, "verbosity", "queryPlanner");
+      BSON_APPEND_INT64(&command, "maxTimeMS", CL_READ_MAX_TIME_MS);
+
+      mongoc_collection_t *collection = mongoc_client_get_collection(client->value, database_name, collection_name);
+      bson_t reply, planner;
+      bson_error_t error;
+      if (!mongoc_collection_read_command_with_opts(collection, &command, NULL, NULL, &reply, &error)) {
+         cl_set_error(error_message, "%s", error.message);
+      } else if (!cl_document_value(&reply, "queryPlanner", &planner)) {
+         cl_set_error(error_message, "MongoDB did not return a query planner document.");
+      } else {
+         result = cl_document_json(&planner, NULL);
+         if (!result) cl_set_error(error_message, "The query plan exceeds the 1 MiB display limit.");
+         bson_destroy(&planner);
+      }
+      bson_destroy(&reply);
+      mongoc_collection_destroy(collection);
+      bson_destroy(&command);
+   }
+   bson_destroy(&find);
    return result;
 }
 
