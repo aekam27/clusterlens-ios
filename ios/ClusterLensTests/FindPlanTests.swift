@@ -44,6 +44,58 @@ final class FindPlanTests: XCTestCase {
         XCTAssertEqual(large.rawJSON, json)
     }
 
+    func testCollectionScanAndAnExplicitBlockingSort() throws {
+        let plan = try FindPlan(plannerJSON: #"{"winningPlan":{"stage":"SORT","inputStage":{"stage":"COLLSCAN","filter":{"stage":"IXSCAN","indexName":"unrelated"}}},"rejectedPlans":[{"stage":"IXSCAN"}]}"#)
+        XCTAssertEqual(plan.reading.headline, "Scans the collection")
+        XCTAssertTrue(plan.reading.blockingSort)
+        XCTAssertFalse(plan.reading.partial)
+        XCTAssertTrue(plan.reading.indexNames.isEmpty)
+    }
+
+    func testIndexNamesComeOnlyFromRecognizedWinningReads() throws {
+        let plan = try FindPlan(plannerJSON: #"{"winningPlan":{"queryPlan":{"stage":"SORT_MERGE","inputStages":[{"stage":"IXSCAN","indexName":"order_status"},{"stage":"IXSCAN","indexName":"order_status"},{"stage":"EXPRESS_IXSCAN","indexName":"order_id"}]},"slotBasedPlan":{"stage":"SORT"}},"rejectedPlans":[{"stage":"SORT","indexName":"other"}]}"#)
+        XCTAssertEqual(plan.reading.headline, "Uses indexes")
+        XCTAssertEqual(plan.reading.indexNames, ["order_status", "order_id"])
+        XCTAssertFalse(plan.reading.blockingSort)
+        XCTAssertFalse(plan.reading.partial)
+    }
+
+    func testMixedShardAccessAndUnknownBranches() throws {
+        let shards = #"{"winningPlan":{"stage":"SHARD_MERGE","shards":[{"shardName":"one","winningPlan":{"stage":"COLLSCAN"}},{"shardName":"two","winningPlan":{"stage":"CLUSTERED_IXSCAN"}}]}}"#
+        let mixed = try FindPlan(plannerJSON: shards)
+        XCTAssertEqual(mixed.reading.headline, "Combines collection and index scans")
+        XCTAssertFalse(mixed.reading.partial)
+        XCTAssertTrue(mixed.reading.indexNames.isEmpty)
+        for replacement in [#"{"stage":"FUTURE_IXSCAN","indexName":"unrecognized"}"#, "null"] {
+            let partial = try FindPlan(plannerJSON: shards.replacingOccurrences(of: #"{"stage":"CLUSTERED_IXSCAN"}"#, with: replacement))
+            XCTAssertEqual(partial.reading.headline, "Part of the plan is unclear")
+            XCTAssertEqual(partial.reading.access, .collection)
+            XCTAssertTrue(partial.reading.indexNames.isEmpty)
+        }
+    }
+
+    func testUnknownShapesAreDistinctFromEarlyExit() throws {
+        for raw in [#"{"winningPlan":{"future":{"stage":"IXSCAN"}}}"#,
+                    #"{"winningPlan":{"stage":"FUTURE_SCAN","indexName":"notEvidence"}}"#,
+                    #"{"winningPlan":{"stage":"FETCH","inputStages":"unrecognized"}}"#,
+                    #"{"winningPlan":{"stage":"FETCH"}}"#] {
+            let plan = try FindPlan(plannerJSON: raw)
+            XCTAssertEqual(plan.reading.headline, "Access method unclear")
+            XCTAssertFalse(plan.reading.blockingSort)
+        }
+        let eof = try FindPlan(plannerJSON: #"{"winningPlan":{"stage":"EOF"}}"#)
+        XCTAssertEqual(eof.reading.access, .empty)
+        XCTAssertFalse(eof.reading.partial)
+    }
+
+    func testTruncatedSummaryDoesNotClassifyTheWholePlan() throws {
+        let branches = Array(repeating: #"{"stage":"IXSCAN","indexName":"one"}"#, count: 64) + [#"{"stage":"COLLSCAN"}"#]
+        let plan = try FindPlan(plannerJSON: #"{"winningPlan":{"stage":"OR","inputStages":["# + branches.joined(separator: ",") + "]}}")
+        XCTAssertEqual(plan.reading.headline, "Part of the plan is unclear")
+        XCTAssertEqual(plan.reading.indexNames, ["one"])
+        XCTAssertTrue(plan.reading.partial)
+    }
+
     #if !SWIFT_PACKAGE && DEBUG
     @MainActor
     func testExplainKeepsPreviewCursorAndRejectsAStaleConnection() async throws {

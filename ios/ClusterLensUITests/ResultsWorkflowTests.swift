@@ -109,18 +109,26 @@ final class ResultsWorkflowTests: XCTestCase {
             }
             XCTAssertTrue(control.isHittable)
         }
+        let order = app.switches["_id descending"]
+        reveal(order)
+        // Set the sort before opening the keyboard, using the switch at the row's trailing edge.
+        order.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let enabled = NSPredicate(format: "value == %@", "1")
+        expectation(for: enabled, evaluatedWith: order)
+        waitForExpectations(timeout: 3)
         let columns = app.textFields["Selected columns"]
         reveal(columns)
         columns.tap()
-        columns.typeText("status")
-        let order = app.switches["_id descending"]
-        reveal(order)
-        order.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertEqual(order.value as? String, "1")
+        columns.typeText("status\n")
         let explain = app.buttons["Explain query plan"]
         reveal(explain)
         explain.tap()
         XCTAssertTrue(app.staticTexts["Synthetic plan fixture"].waitForExistence(timeout: 8))
+        let heading = app.staticTexts["planAccessHeading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertEqual(heading.label, "Uses an index")
+        XCTAssertEqual(app.staticTexts["planAccessIndexes"].label, "_id_")
+        XCTAssertFalse(app.staticTexts["rawPlanJSON"].exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "IXSCAN", "_id_")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["Find settings"].tap()
         let settings = app.staticTexts["planSettingsJSON"]

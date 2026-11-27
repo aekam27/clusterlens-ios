@@ -8,14 +8,42 @@ struct FindPlanView: View {
     @State private var plan: FindPlan?
     @State private var errorMessage: String?
 
+    private func readingCard(_ reading: FindPlan.Reading) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(reading.headline)
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("planAccessHeading")
+            Text(reading.detail).font(.subheadline).foregroundStyle(.secondary)
+            if !reading.indexNames.isEmpty {
+                let names = reading.indexNames.prefix(3).joined(separator: ", ")
+                let more = reading.indexNames.count - 3
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "list.bullet.indent").accessibilityHidden(true)
+                    Text(verbatim: more > 0 ? "\(names) and \(more) more" : names)
+                        .font(.system(.subheadline, design: .monospaced))
+                        .accessibilityLabel(reading.indexNames.joined(separator: ", "))
+                        .accessibilityIdentifier("planAccessIndexes")
+                }
+            }
+            if reading.blockingSort {
+                Label("Sorts before returning results", systemImage: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityIdentifier("planBlockingSort")
+                Text("The sort collects its input before it can return rows in the requested order.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     Text("\(request.context.database).\(request.context.collection)")
                         .font(.headline).textSelection(.enabled)
-                    Text("MongoDB uses queryPlanner to choose a plan for this find. Execution statistics are off.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let plan { readingCard(plan.reading) }
                     if model.isSyntheticUI {
                         Text("Synthetic plan fixture").font(.caption.weight(.semibold))
                     }
@@ -24,11 +52,13 @@ struct FindPlanView: View {
                             .font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                             .accessibilityIdentifier("planSettingsJSON")
                     }
+                } footer: {
+                    Text("MongoDB queryPlanner · Execution statistics off")
                 }
                 if let plan {
                     Section("Winning plan") {
                         if plan.stages.isEmpty {
-                            Text("Open the raw planner JSON to inspect this plan.")
+                            Text("MongoDB returned no recognized stage tree.")
                         }
                         ForEach(Array(plan.stages.enumerated()), id: \.offset) { _, stage in
                             VStack(alignment: .leading, spacing: 3) {
