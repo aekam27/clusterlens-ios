@@ -670,7 +670,7 @@ cl_mongo_browse_start(CLMongoClientRef reference, const char *database_name,
                       const char *collection_name, char **error_message)
 {
    return cl_mongo_browse_filtered(reference, database_name, collection_name,
-      "{\"filter\":{},\"projection\":{},\"sort\":{\"_id\":1}}", error_message);
+      "{\"filter\":{},\"projection\":{},\"sort\":{\"_id\":-1}}", error_message);
 }
 
 char *

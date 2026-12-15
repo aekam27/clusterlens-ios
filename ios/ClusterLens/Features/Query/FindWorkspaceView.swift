@@ -13,7 +13,7 @@ struct FindWorkspaceView: View {
     @State private var inspectedValue: InspectedValue?
     @State private var planRequest: FindPlanRequest?
     @State private var planInputError: String?
-    @State private var descending = false
+    @State private var descending = true
     @State private var format: DataExportFormat = .json
     @State private var rowLimit = "1000"
     @State private var message: String?

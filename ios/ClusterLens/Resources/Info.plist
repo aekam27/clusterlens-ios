@@ -27,6 +27,10 @@
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>ClusterLens uses Face ID to unlock write queries.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ClusterLens listens only while you dictate a question in Ask.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn your spoken question into editable text on this device.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

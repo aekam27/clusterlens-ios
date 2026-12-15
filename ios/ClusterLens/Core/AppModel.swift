@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var resultColumnPreferences: [ResultColumnPreference] = []
     @Published private(set) var columnStorageError: String?
     private var columnStore: ResultColumnStore?
+    private var orderStore: BrowseOrderStore?
     @Published private(set) var writesUnlocked = false
     @Published private(set) var isBootstrapping = true
     @Published var globalError: String?
@@ -67,6 +68,10 @@ final class AppModel: ObservableObject {
         didBootstrap = true
         #if DEBUG
         if isSyntheticUI {
+            if ProcessInfo.processInfo.arguments.contains("--ask-setup") {
+                isBootstrapping = false
+                return
+            }
             let fixture = ConnectionProfile(id: syntheticConnectionID ?? UUID(), name: "Synthetic QA", host: "Fixtures · no database", usesSRV: false)
             profiles = [fixture]
             activeProfileID = fixture.id
@@ -239,11 +244,34 @@ final class AppModel: ObservableObject {
         return try await client.collections(database: database)
     }
 
-    func prepareBrowsing(database: String, collection: String, query: FindQuery? = nil) throws -> CollectionBrowseSession {
+    private func browseOrderStore() throws -> BrowseOrderStore {
+        if let orderStore { return orderStore }
+        let url: URL?
+        if isSyntheticUI { url = nil }
+        else {
+            guard let directory = applicationDirectory else { throw FindQuery.invalid("Preference storage unavailable.") }
+            url = directory.appendingPathComponent("browse-date-fields.json")
+        }
+        let store = BrowseOrderStore(fileURL: url)
+        orderStore = store
+        return store
+    }
+
+    func selectedOrder(in context: FindPresetContext) throws -> BrowseOrder? {
+        guard activeProfileID == context.connectionID else { throw AskProblem.changed }
+        return try browseOrderStore().order(in: context)
+    }
+
+    func rememberOrder(_ order: BrowseOrder?, in context: FindPresetContext) throws {
+        guard activeProfileID == context.connectionID else { throw AskProblem.changed }
+        try browseOrderStore().save(order, in: context)
+    }
+
+    func prepareBrowsing(database: String, collection: String, query: FindQuery? = nil, order: BrowseOrder = .byID) throws -> CollectionBrowseSession {
         let client = try activeClient()
         guard let connectionID = activeProfileID else { throw ClientError.notConnected }
         return CollectionBrowseSession(id: UUID(), connectionID: connectionID,
-                                       database: database, collection: collection, client: client, query: query)
+                                       database: database, collection: collection, client: client, query: query, order: order)
     }
 
     func explainFind(_ request: FindPlanRequest) async throws -> FindPlan {
@@ -287,7 +315,7 @@ final class AppModel: ObservableObject {
             let count = session.collection == "empty" ? 0 : 41
             let end = min(offset + CollectionPage.maximumDocuments, count)
             let documents = (offset..<end).map { offsetIndex in
-                let index = session.query?.descending == true ? count - 1 - offsetIndex : offsetIndex
+                let index = (session.query?.descending ?? true) ? count - 1 - offsetIndex : offsetIndex
                 return Self.fixtureDocument(index)
             }
             fixtureOffsets[session.id] = end < count ? end : nil
@@ -295,7 +323,7 @@ final class AppModel: ObservableObject {
         }
         #endif
         let page = try await session.client.browsePage(id: session.id, database: session.database,
-                                                      collection: session.collection, start: start, query: session.query)
+                                                      collection: session.collection, start: start, query: session.query, order: session.order)
         guard activeProfileID == session.connectionID, clients[session.connectionID] === session.client else {
             await session.client.closeBrowse(id: session.id)
             throw CancellationError()
@@ -451,6 +479,21 @@ final class AppModel: ObservableObject {
         return store
     }
 
+    // Intentionally separate from the manual workbench. No write permit,
+    // editor state, transcript or history entry can enter the Ask path.
+    func runAskedRead(_ plan: AskPlan, session: CollectionBrowseSession) async throws -> QueryExecution {
+        try Task.checkCancellation()
+        guard !isSyntheticUI, activeProfileID == session.connectionID,
+              try activeClient() === session.client else { throw AskProblem.changed }
+        let request = try plan.request(in: session.askScope)
+        guard !request.operation.isWrite, request.authorizationID == nil else { throw AskProblem.write }
+        let result = try await session.client.runQuery(request)
+        try Task.checkCancellation()
+        guard activeProfileID == session.connectionID, try activeClient() === session.client,
+              result.operation == request.operation.rawValue else { throw AskProblem.changed }
+        return result
+    }
+
     func prepareQuery(database: String, collection: String, operation: QueryOperation, sourceText: String) throws -> QueryRequest {
         _ = try activeClient()
         guard let connectionID = activeProfileID else { throw ClientError.notConnected }
@@ -578,6 +621,9 @@ final class AppModel: ObservableObject {
         } catch {
             cleanupErrors.append("Connection removed, but its display columns could not be deleted. The local preferences file was preserved. \(error.localizedDescription)")
         }
+
+        do { try browseOrderStore().removeConnection(id) }
+        catch { cleanupErrors.append("The saved date field could not be removed. Its file was preserved.") }
 
         if activeProfileID == id {
             activeProfileID = profiles.first?.id
@@ -726,4 +772,9 @@ struct CollectionBrowseSession: Sendable {
     let collection: String
     fileprivate let client: MongoDirectClient
     let query: FindQuery?
+    let order: BrowseOrder
+
+    var askScope: AskScope {
+        .connected(FindPresetContext(connectionID: connectionID, database: database, collection: collection), scan: id)
+    }
 }

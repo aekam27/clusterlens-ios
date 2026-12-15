@@ -123,7 +123,7 @@ actor MongoDirectClient {
         return try FindPlan(plannerJSON: String(cString: result))
     }
 
-    func browsePage(id: UUID, database: String, collection: String, start: Bool, query: FindQuery? = nil) throws -> CollectionPage {
+    func browsePage(id: UUID, database: String, collection: String, start: Bool, query: FindQuery? = nil, order: BrowseOrder = .byID) throws -> CollectionPage {
         try Task.checkCancellation()
         guard let handle else { throw ClientError.notConnected }
         if start {
@@ -133,8 +133,9 @@ actor MongoDirectClient {
         }
         var errorPointer: UnsafeMutablePointer<CChar>?
         let result: UnsafeMutablePointer<CChar>?
-        let queryText = String(decoding: try JSONEncoder().encode(query?.input ?? FindQuery(rawFilter: "{}").input), as: UTF8.self)
         if start {
+            let queryText = try query.map { String(decoding: try JSONEncoder().encode($0.input), as: UTF8.self) }
+                ?? order.queryText()
             result = database.withCString { databasePointer in
                 collection.withCString { collectionPointer in
                     queryText.withCString { queryPointer in

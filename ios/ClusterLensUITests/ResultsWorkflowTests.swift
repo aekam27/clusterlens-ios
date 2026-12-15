@@ -12,6 +12,7 @@ final class ResultsWorkflowTests: XCTestCase {
         let columns = app.buttons["resultColumns"]
         XCTAssertTrue(columns.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["resultCell_0_item"].exists)
+        XCTAssertTrue(app.buttons["resultCell_0_item"].label.contains("Fixture order 41"))
         capture(app, "Actual collection results — fictional data")
         columns.tap()
         app.buttons["resultColumn_status"].tap()
@@ -102,7 +103,10 @@ final class ResultsWorkflowTests: XCTestCase {
         func reveal(_ control: XCUIElement) {
             let top = app.navigationBars.firstMatch.frame.maxY + 8
             for _ in 0..<6 {
-                let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.tabBars.firstMatch.frame.minY
+                // iPad can show tabs in the navigation bar, above the form.
+                let tabs = app.tabBars.firstMatch
+                let formEnd = tabs.exists && tabs.frame.minY > top ? tabs.frame.minY : app.frame.maxY
+                let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : formEnd
                 if control.exists && control.isHittable && control.frame.midY > top && control.frame.midY < bottom - 8 { return }
                 if control.exists && control.frame.midY < top { app.swipeDown(velocity: .slow) }
                 else { app.swipeUp(velocity: .slow) }
@@ -111,8 +115,7 @@ final class ResultsWorkflowTests: XCTestCase {
         }
         let order = app.switches["_id descending"]
         reveal(order)
-        // Set the sort before opening the keyboard, using the switch at the row's trailing edge.
-        order.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        // Fresh workspaces start descending. Loaded presets preserve their own choice.
         let enabled = NSPredicate(format: "value == %@", "1")
         expectation(for: enabled, evaluatedWith: order)
         waitForExpectations(timeout: 3)

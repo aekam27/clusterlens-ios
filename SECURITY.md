@@ -17,6 +17,14 @@ ClusterLens connects an iPhone directly to MongoDB. That is convenient, but it p
 - Atlas Network Access remains the network boundary. Allow only the IP ranges genuinely needed.
 - Do not disable TLS or certificate validation in production.
 
+## Ask ClusterLens
+
+- Ask accepts no URI, raw query or arbitrary command. It binds the proposed read to one browse session and constructs an operation in Swift. Generated plans can only use find, findOne, countDocuments, distinct or a bounded grouping pipeline. Review the interpretation before running it.
+- Apple’s local model can propose a paraphrase. It has no database tools. The mic requires on-device recognition. If either service is unavailable, use a supported typed question. ClusterLens has no cloud AI provider.
+- Ask does not save audio, prompts, model suggestions or results to query history. The MongoDB server receives approved query values and may log them. The regular editor retains its existing history behavior.
+- The collection sampler keeps bounded per-scan statistics and current-page text hints in memory. Only an explicitly chosen sort field path is saved in a separate protected file. Sampling does not prove that every document has the same structure.
+- Ask never obtains a write permit. The manual editor’s existing unlock, confirmation and dispatch rules still apply.
+
 ## Query protections
 
 - Regular collection browsing uses a read-only native cursor, keeps only one page of up to 20 documents, and closes on exit/background/cancellation/error. It never automatically replays a failed page request.
