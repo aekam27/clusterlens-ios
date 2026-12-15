@@ -35,11 +35,18 @@ Each browse session has an independent field list keyed to the connection ID, da
 
 **Explore fields** shows which fields appeared in the sampled documents. Observing a number and text at the same path makes that path unavailable to Ask. An object that later becomes an array also removes its descendants from the supported list. Arrays, ObjectIds, complex BSON values and unrecognized paths remain inspectable in Browse. Previously unseen keys or different types can still exist outside the observed pages. A small sample cannot establish an entire collection's schema. The database controls matching, comparison, collation and grouping.
 
-**Newest first** uses an initial page of up to 20 documents in descending `_id` order to look for a top-level BSON date. Automatic mode prefers `updatedAt`, then `createdAt`, including snake case. It ignores unrelated dates and skips fields with conflicting types. If a timestamp qualifies, the app discards the probe, opens a fresh server cursor sorted by that date with descending `_id` breaking ties, and samples only the resulting pages. When there is no suitable timestamp, Browse uses the initial page. If the automatic date sort fails to start, the app reports it and retries once by `_id`. Large collections can benefit from an index matching the selected sort.
+**Automatic** uses an initial page of up to 20 documents in descending `_id` order to look for a top-level BSON date. Automatic mode prefers `updatedAt`, then `createdAt`, including snake case. It ignores unrelated dates and skips fields with conflicting types. If a timestamp qualifies, the app discards the probe, opens a fresh server cursor sorted by that date with descending `_id` breaking ties, and samples only the resulting pages. When there is no suitable timestamp, Browse uses the initial page. If the automatic date sort fails to start, the app reports it and retries once by `_id`. Large collections can benefit from an index matching the selected sort.
 
-Tap **Newest first** to pick an observed BSON date field, `_id` or **Automatic**. The choice applies to this connection, database and collection. Only explicit choices are saved. **Restart** refreshes the sample and runs detection again in automatic mode. The separate Filter & export screen starts with descending `_id` and honors saved sorts.
+When a date is available, tap **ID order** or **Newest first** to pick an observed BSON date field, `_id` or **Automatic**. The choice applies to this connection, database and collection. Only explicit choices are saved. **Restart** refreshes the sample and runs detection again in automatic mode. The separate Filter & export screen starts with descending `_id` and honors saved sorts.
 
-An ObjectId only approximates creation order. Custom IDs, later changes to older records, missing dates and same-second inserts all limit what sorting can tell us. Pick a maintained timestamp for your data. A field introduced outside the observed pages remains unknown until a matching document reaches the sample.
+### What if a collection uses custom IDs and has no timestamps?
+
+For example, a package with ID `A-10` may have arrived after `Z-90`. Descending ID order puts `Z-90` first. A larger ID alone tells us nothing about when the record was added or updated.
+
+- Browse labels this **ID order**. It keeps reading pages and discovering fields. If the next page introduces a new field, it appears in the sample. A sample can miss fields that only appear on other pages.
+- Ask can still show documents, count, filter and group them. It explains when it cannot answer “Show the latest 5 orders” and offers an ordinary read instead of guessing. It does not substitute MongoDB storage order.
+- If your own `sequence` field reliably increases as records arrive, ask **Show 5 orders sorted by sequence descending**. This sorts by the field you named. If another date such as `receivedOn` means arrival time, choose that date in Browse. Ask uses it for subsequent questions about recency.
+- If every sampled ID is a BSON ObjectId, Ask can offer approximate creation order and labels it as such. A string that looks like an ObjectId is still a string. Updates, clock differences, absent fields and same-second inserts limit what ordering can tell us. A question about the past seven days requires a date.
 
 ### What changed across three pages
 
@@ -58,7 +65,7 @@ In a test of `warehouse.orders`, the 43 fictional packages had decreasing update
 - Before dispatch, the app verifies the session, connection, database and collection. It checks the client again on completion and discards cancelled or stale results. Ask adds no history entries. Approved filter values reach the target database and can appear in database logs. Normal device keyboard and OS privacy settings still apply.
 - Finds return at most 50 rows. Grouped summaries show up to 20 groups. Distinct displays the first 40 returned values with access to the full bounded result. The bridge applies a 10-second server limit, a 1 MiB document limit and a 4 MiB retained cursor JSON budget. Counts, sorts, distinct and group operations can examine many records. A result limit does not cap server work.
 
-Further reading includes [ObjectId ordering](https://www.mongodb.com/docs/manual/reference/bson-types/#objectid) and [consistent sorting with a unique tie-breaker](https://www.mongodb.com/docs/manual/reference/method/cursor.sort/#sort-consistency).
+Further reading includes [ObjectId ordering](https://www.mongodb.com/docs/manual/reference/bson-types/#objectid), [storage order limitations](https://www.mongodb.com/docs/manual/reference/method/cursor.sort/#return-in-natural-order) and [consistent sorting with a unique tie-breaker](https://www.mongodb.com/docs/manual/reference/method/cursor.sort/#sort-consistency).
 
 ## Review status
 

@@ -38,6 +38,21 @@ final class AskUITests: XCTestCase {
         XCTAssertFalse(summary.exists)
     }
 
+    func testCustomIDCannotAnswerNewestWithoutTime() {
+        let app = launch()
+        let field = app.descendants(matching: .any).matching(identifier: "askInput").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("Show the newest 5 orders")
+        XCTAssertFalse(app.staticTexts["askSummary"].exists)
+        app.buttons["askSubmit"].tap()
+        let issue = app.staticTexts["askIssue"]
+        XCTAssertTrue(issue.waitForExistence(timeout: 5))
+        XCTAssertTrue(issue.label.contains("can’t tell when"))
+        XCTAssertFalse(app.staticTexts["askAnswer"].exists)
+        capture(app, "Unknown order for custom IDs")
+    }
+
     func testTypedCountCanBeEditedAndWriteIsRejected() {
         let app = launch()
         let field = app.descendants(matching: .any).matching(identifier: "askInput").firstMatch

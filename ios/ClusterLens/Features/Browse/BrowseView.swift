@@ -249,9 +249,7 @@ private struct CollectionBrowserView: View {
                 if let orderMessage {
                     Text(orderMessage).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(order == .byID
-                     ? "20 per page. Descending _id approximates recency for ObjectIds. Custom IDs may differ."
-                     : "20 per page. Dates sort newest first with _id breaking ties. Live results can change.")
+                Text(orderDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
@@ -322,6 +320,22 @@ private struct CollectionBrowserView: View {
         model.activeProfileID.map { FindPresetContext(connectionID: $0, database: database, collection: collection) }
     }
 
+    private var orderTitle: String {
+        if order == .byID { return "ID order · _id descending" }
+        if askSchema?.fields[order.field] != .date { return "Descending · \(order.field)" }
+        return "Newest first · \(order.field)"
+    }
+
+    private var orderDetail: String {
+        if order == .byID {
+            if askSchema?.hasObjectIDs == true {
+                return "20 per page. ObjectIds give an approximate creation order. Updates can be newer."
+            }
+            return "20 per page. ID order doesn’t tell us which records are newest."
+        }
+        return "20 per page. Descending _id breaks ties. Live results can change."
+    }
+
     private var dateFields: [String] {
         var names = askSchema?.names.filter { askSchema?.fields[$0] == .date && $0 != "_id" } ?? []
         if order != .byID && !names.contains(order.field) { names.append(order.field) }
@@ -330,11 +344,11 @@ private struct CollectionBrowserView: View {
 
     @ViewBuilder private var orderControl: some View {
         if dateFields.isEmpty && preferredOrder == nil {
-            Label("Newest first · _id", systemImage: "arrow.down").font(.subheadline.weight(.semibold))
+            Label(orderTitle, systemImage: "arrow.down").font(.subheadline.weight(.semibold))
         } else {
             Button { choosingOrder.toggle() } label: {
                 HStack {
-                    Label("Newest first · \(order.field)", systemImage: "arrow.up.arrow.down")
+                    Label(orderTitle, systemImage: "arrow.up.arrow.down")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
                     Image(systemName: choosingOrder ? "chevron.up" : "chevron.down").font(.caption.bold())
@@ -343,7 +357,7 @@ private struct CollectionBrowserView: View {
             .buttonStyle(.borderless)
             .disabled(isLoading)
             .accessibilityIdentifier("browseOrder")
-            .accessibilityHint("Select a date field to restart this collection from the newest records.")
+            .accessibilityHint("Choose a date field, descending ID order, or automatic detection.")
             if choosingOrder {
                 Text("Choose a date for this collection. This starts a new scan and remembers your choice.")
                     .font(.caption).foregroundStyle(.secondary)

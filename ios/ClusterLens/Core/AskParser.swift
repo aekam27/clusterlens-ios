@@ -1,9 +1,10 @@
 import Foundation
 
 enum AskProblem: LocalizedError, Equatable {
-    case write, syntax, unclear, field, limit, unavailable, changed
+    case write, syntax, unclear, field, limit, unavailable, changed, noTime
     var errorDescription: String? {
         switch self {
+        case .noTime: "I can’t tell when these records were added. Try “Show 5 documents” or name a field to sort by."
         case .write: "Ask can only read. Nothing was changed. Try asking how many match instead."
         case .syntax: "Ask one short question in everyday words. Leave out code or connection details."
         case .unclear: "I’m not sure what to look for. Try a question below, then change one part."
@@ -109,9 +110,7 @@ struct AskParser {
     }
 
     private func timeField() throws -> String {
-        if schema.order != .byID, schema.fields[schema.order.field] == .date { return schema.order.field }
-        guard let field = schema.unique(.date, among: ["createdat", "created", "orderdate", "date", "timestamp"])
-                ?? schema.unique(.date) else { throw AskProblem.field }
+        guard let field = schema.chronologyDate else { throw AskProblem.noTime }
         return field
     }
 
@@ -303,7 +302,8 @@ struct AskParser {
                 ranked = eat("top", "bottom")
                 let rankDescending = lastPhrase != "bottom"
                 if !ranked && eat("latest", "newest", "last", "most recent", "oldest", "earliest") {
-                    order = ((try? timeField()) ?? schema.order.field, !["oldest","earliest"].contains(lastPhrase))
+                    guard let chronology = schema.chronologyField else { throw AskProblem.noTime }
+                    order = (chronology, !["oldest","earliest"].contains(lastPhrase))
                 }
                 limit = integer()
                 if eat("biggest","largest","highest","most expensive","smallest","lowest","cheapest") {

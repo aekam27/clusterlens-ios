@@ -81,6 +81,7 @@ struct AskPlan: Equatable, Sendable {
     let read: Read
     let conditions: [Condition]
     let matchAny: Bool
+    private let approximateIDOrder: Bool
     static let groupLimit = 20
 
     init(_ question: String, schema: AskSchema, now: Date = Date()) throws {
@@ -90,6 +91,11 @@ struct AskPlan: Equatable, Sendable {
         read = parsed.0
         conditions = parsed.1
         matchAny = parsed.2
+        switch read {
+        case .find(let field, _, _), .first(let field, _):
+            approximateIDOrder = field == "_id" && schema.hasObjectIDs
+        default: approximateIDOrder = false
+        }
         try QuerySafety.validate(operation: operation, input: input)
     }
 
@@ -158,6 +164,7 @@ struct AskPlan: Equatable, Sendable {
             action = metric.title + (group.map { " by \($0) · \(descending ? "top" : "bottom") \(Self.groupLimit)" } ?? "")
         }
         let filters = conditions.map { "\($0.field) \($0.comparison.label) \($0.value.display)" }
-        return filters.isEmpty ? action : action + "  ·  " + filters.joined(separator: matchAny ? " or " : " and ")
+        let description = approximateIDOrder ? action + " · Approximate creation order" : action
+        return filters.isEmpty ? description : description + "  ·  " + filters.joined(separator: matchAny ? " or " : " and ")
     }
 }

@@ -11,6 +11,8 @@ final class ResultsWorkflowTests: XCTestCase {
         app.staticTexts["orders"].tap()
         let columns = app.buttons["resultColumns"]
         XCTAssertTrue(columns.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["ID order · _id descending"].exists)
+        XCTAssertFalse(app.staticTexts["Newest first · _id"].exists)
         XCTAssertTrue(app.buttons["resultCell_0_item"].exists)
         XCTAssertTrue(app.buttons["resultCell_0_item"].label.contains("Fixture order 41"))
         capture(app, "Actual collection results — fictional data")

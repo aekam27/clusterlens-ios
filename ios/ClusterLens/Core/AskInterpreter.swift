@@ -36,6 +36,12 @@ struct AskInterpretation: Sendable {
     // partial: the person reviewing a paraphrase still confirms its meaning.
     static func check(_ suggestion: String, original: String, schema: AskSchema) throws -> Self {
         let source = try AskParser.checkedWords(original)
+        // A paraphrase must not turn an unanswerable request for recent
+        // records into an ordinary find sorted by a custom identifier.
+        let timeWords: Set<String> = ["newest", "latest", "oldest", "earliest", "recent", "recently", "last"]
+        if schema.chronologyField == nil, source.contains(where: { timeWords.contains($0.lowercased()) }) {
+            throw AskProblem.noTime
+        }
         let new = try AskParser.checkedWords(suggestion)
         let plan = try AskPlan(suggestion, schema: schema)
         func protected(_ tokens: [String]) -> [String] {

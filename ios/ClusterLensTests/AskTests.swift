@@ -208,6 +208,56 @@ extension AskTests {
                        .find(field: "audit.updatedAt", descending: false, limit: 20))
     }
 
+    func testCustomIDDoesNotMeanNewest() throws {
+        for customID: JSONValue in [.string("z-17"), .string("1234567890abcdef12345678"), .integer(700),
+                                     .object(["part": .integer(42)]), .null] {
+            let sample = AskSchema(scope: context, documents: [
+                .object(["_id": customID, "sequence": .integer(2), "count": .integer(12)])])
+            XCTAssertNil(sample.chronologyField)
+            XCTAssertEqual(BrowseOrder.automatic(in: sample), .byID)
+            for text in ["Show the latest 5 orders", "Show the oldest order", "Most recent orders",
+                         "Show orders in the last 5 days", "Show the earliest orders"] {
+                XCTAssertThrowsError(try AskPlan(text, schema: sample)) {
+                    XCTAssertEqual($0 as? AskProblem, .noTime, text)
+                }
+            }
+            XCTAssertThrowsError(try AskInterpretation.check("Show 5 documents",
+                original: "Give me 5 recent orders", schema: sample)) {
+                XCTAssertEqual($0 as? AskProblem, .noTime)
+            }
+            XCTAssertEqual(try AskPlan("Show 5 orders", schema: sample).read,
+                           .find(field: "_id", descending: true, limit: 5))
+            XCTAssertEqual(try AskPlan("Show 5 orders sorted by sequence descending", schema: sample).read,
+                           .find(field: "sequence", descending: true, limit: 5))
+            XCTAssertEqual(try AskPlan("Count orders", schema: sample).operation, .countDocuments)
+        }
+    }
+
+    func testChronologyDependsOnObservedTypeAndSelection() throws {
+        let oid = JSONValue.object(["$oid": .string("56d5f7eb00000000000000ff")])
+        let stamp = JSONValue.object(["$date": .object(["$numberLong": .string("123456789")])])
+        var sample = AskSchema(scope: context, documents: [.object(["_id": oid])])
+        XCTAssertTrue(try AskPlan("Show newest orders", schema: sample).summary.contains("Approximate"))
+        XCTAssertThrowsError(try AskPlan("Show orders in the last 5 days", schema: sample))
+        sample.observe([.object(["_id": .string("z-17"), "extra": .bool(true)])])
+        XCTAssertNil(sample.chronologyField)
+        XCTAssertThrowsError(try AskPlan("Show newest orders", schema: sample))
+        XCTAssertEqual(sample.fields["extra"], .boolean)
+        let row = JSONValue.object(["_id": .string("A"), "shippedOn": stamp])
+        let undated = AskSchema(scope: context, documents: [row])
+        XCTAssertThrowsError(try AskPlan("Show newest orders", schema: undated))
+        let explicit = try BrowseOrder(field: "shippedOn")
+        var selected = AskSchema(scope: context, order: explicit, documents: [row])
+        XCTAssertEqual(try AskPlan("Show newest 2 orders", schema: selected).read,
+                       .find(field: "shippedOn", descending: true, limit: 2))
+        selected.observe([.object(["_id": .string("B"), "shippedOn": .string("unsure")])])
+        XCTAssertThrowsError(try AskPlan("Show newest orders", schema: selected))
+        let dated = AskSchema(scope: context, documents: [.object(["_id": .string("a"), "updatedAt": stamp])])
+        XCTAssertEqual(try AskPlan("Show latest 5 orders", schema: dated).read,
+                       .find(field: "updatedAt", descending: true, limit: 5))
+        XCTAssertThrowsError(try AskPlan("Show newest orders", schema: AskSchema(scope: context)))
+    }
+
     func testAutoDatePriorityAndAmbiguity() throws {
         let date = JSONValue.object(["$date": .object(["$numberLong": .string("123456789")])])
         func pick(_ rows: [String: JSONValue]...) -> String {

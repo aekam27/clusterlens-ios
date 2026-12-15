@@ -114,6 +114,25 @@ struct AskSchema: Sendable {
         (65...90).contains(c) || (97...122).contains(c) || c == 95 || (digits && (48...57).contains(c))
     }
 
+    // ID order is always available for paging. It only conveys approximate
+    // creation order when every sampled _id is an actual BSON ObjectId.
+    var hasObjectIDs: Bool {
+        guard documentCount > 0, let ids = observations["_id"] else { return false }
+        return ids.seen == documentCount && ids.nulls == 0 && ids.kinds == [.id]
+    }
+
+    // A lone date could be a birthday or a due date. Use the selected date
+    // or a recognized creation/update timestamp, never an arbitrary field.
+    var chronologyDate: String? {
+        let candidate = order == .byID ? BrowseOrder.automatic(in: self) : order
+        guard candidate != .byID, fields[candidate.field] == .date else { return nil }
+        return candidate.field
+    }
+
+    var chronologyField: String? {
+        chronologyDate ?? (hasObjectIDs && order == .byID ? "_id" : nil)
+    }
+
     var names: [String] { fields.keys.sorted() }
     var examples: [String] {
         let target = collection.range(of: #"^[a-zA-Z_][a-zA-Z0-9_]*$"#, options: .regularExpression) != nil ? collection : "documents"
