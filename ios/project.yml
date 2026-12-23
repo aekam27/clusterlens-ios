@@ -33,6 +33,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: ClusterLens listens only while you dictate a question in Ask.
+        NSSpeechRecognitionUsageDescription: Turn your spoken question into editable text on this device.
         NSFaceIDUsageDescription: ClusterLens uses Face ID to unlock write queries.
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -68,12 +70,27 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aekam.ClusterLensTests
+        GENERATE_INFOPLIST_FILE: YES
+  ClusterLensUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - ClusterLensUITests
+    dependencies:
+      - target: ClusterLens
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aekam.ClusterLensUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ClusterLens
 schemes:
   ClusterLens:
     build:
       targets:
         ClusterLens: all
         ClusterLensTests: [test]
+        ClusterLensUITests: [test]
     test:
       targets:
         - ClusterLensTests
+        - ClusterLensUITests

@@ -12,6 +12,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var savedFindPresets: [SavedFindPreset] = []
     @Published private(set) var presetStorageError: String?
     private var presetStore: FindPresetStore?
+    @Published private(set) var resultColumnPreferences: [ResultColumnPreference] = []
+    @Published private(set) var columnStorageError: String?
+    private var columnStore: ResultColumnStore?
+    private var orderStore: BrowseOrderStore?
     @Published private(set) var writesUnlocked = false
     @Published private(set) var isBootstrapping = true
     @Published var globalError: String?
@@ -30,9 +34,12 @@ final class AppModel: ObservableObject {
     private(set) var isSyntheticUI = false
     #if DEBUG
     private var fixtureOffsets: [UUID: Int] = [:]
-    init(syntheticUI: Bool = ProcessInfo.processInfo.arguments.contains("--synthetic-ui"), presetStore: FindPresetStore? = nil) {
+    private var syntheticConnectionID: UUID?
+    init(syntheticUI: Bool = ProcessInfo.processInfo.arguments.contains("--synthetic-ui"), presetStore: FindPresetStore? = nil, columnStore: ResultColumnStore? = nil, syntheticConnectionID: UUID? = nil) {
         isSyntheticUI = syntheticUI
         self.presetStore = presetStore ?? (syntheticUI ? FindPresetStore(fileURL: nil) : nil)
+        self.columnStore = columnStore ?? (syntheticUI ? ResultColumnStore(fileURL: nil) : nil)
+        self.syntheticConnectionID = syntheticConnectionID
     }
     #endif
 
@@ -61,17 +68,23 @@ final class AppModel: ObservableObject {
         didBootstrap = true
         #if DEBUG
         if isSyntheticUI {
-            let fixture = ConnectionProfile(name: "Synthetic QA", host: "Fixtures · no database", usesSRV: false)
+            if ProcessInfo.processInfo.arguments.contains("--ask-setup") {
+                isBootstrapping = false
+                return
+            }
+            let fixture = ConnectionProfile(id: syntheticConnectionID ?? UUID(), name: "Synthetic QA", host: "Fixtures · no database", usesSRV: false)
             profiles = [fixture]
             activeProfileID = fixture.id
             await reconnect(fixture.id)
             reloadFindPresets()
+            reloadResultColumns()
             isBootstrapping = false
             return
         }
         #endif
         history = loadHistory()
         reloadFindPresets()
+        reloadResultColumns()
 
         if let stored = loadConnectionState(), !stored.profiles.isEmpty {
             profiles = stored.profiles
@@ -231,11 +244,56 @@ final class AppModel: ObservableObject {
         return try await client.collections(database: database)
     }
 
-    func prepareBrowsing(database: String, collection: String, query: FindQuery? = nil) throws -> CollectionBrowseSession {
+    private func browseOrderStore() throws -> BrowseOrderStore {
+        if let orderStore { return orderStore }
+        let url: URL?
+        if isSyntheticUI { url = nil }
+        else {
+            guard let directory = applicationDirectory else { throw FindQuery.invalid("Preference storage unavailable.") }
+            url = directory.appendingPathComponent("browse-date-fields.json")
+        }
+        let store = BrowseOrderStore(fileURL: url)
+        orderStore = store
+        return store
+    }
+
+    func selectedOrder(in context: FindPresetContext) throws -> BrowseOrder? {
+        guard activeProfileID == context.connectionID else { throw AskProblem.changed }
+        return try browseOrderStore().order(in: context)
+    }
+
+    func rememberOrder(_ order: BrowseOrder?, in context: FindPresetContext) throws {
+        guard activeProfileID == context.connectionID else { throw AskProblem.changed }
+        try browseOrderStore().save(order, in: context)
+    }
+
+    func prepareBrowsing(database: String, collection: String, query: FindQuery? = nil, order: BrowseOrder = .byID) throws -> CollectionBrowseSession {
         let client = try activeClient()
         guard let connectionID = activeProfileID else { throw ClientError.notConnected }
         return CollectionBrowseSession(id: UUID(), connectionID: connectionID,
-                                       database: database, collection: collection, client: client, query: query)
+                                       database: database, collection: collection, client: client, query: query, order: order)
+    }
+
+    func explainFind(_ request: FindPlanRequest) async throws -> FindPlan {
+        let context = request.context
+        guard activeProfileID == context.connectionID else { throw ClientError.notConnected }
+        let client = try activeClient()
+        let plan: FindPlan
+        #if DEBUG
+        if isSyntheticUI {
+            try await Task.sleep(for: .milliseconds(context.collection == "slow" ? 3000 : 100))
+            if context.collection == "error" { throw ClientError.mongo("Synthetic planner failure.") }
+            // A labelled display fixture, independent of the filter and server planner.
+            plan = try FindPlan(plannerJSON: #"{"winningPlan":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","indexName":"_id_"}}}"#)
+        } else {
+            plan = try await client.explainFind(database: context.database, collection: context.collection, query: request.query)
+        }
+        #else
+        plan = try await client.explainFind(database: context.database, collection: context.collection, query: request.query)
+        #endif
+        try Task.checkCancellation()
+        guard activeProfileID == context.connectionID, clients[context.connectionID] === client else { throw CancellationError() }
+        return plan
     }
 
     func loadBrowsePage(_ session: CollectionBrowseSession, start: Bool) async throws -> CollectionPage {
@@ -257,17 +315,15 @@ final class AppModel: ObservableObject {
             let count = session.collection == "empty" ? 0 : 41
             let end = min(offset + CollectionPage.maximumDocuments, count)
             let documents = (offset..<end).map { offsetIndex in
-                let index = session.query?.descending == true ? count - 1 - offsetIndex : offsetIndex
-                return JSONValue.object(["_id": .object(["$numberLong": .string(String(9_007_199_254_740_993 + index))]),
-                                  "item": .string("Fixture order \(index + 1)"),
-                                  "synthetic": .bool(true)])
+                let index = (session.query?.descending ?? true) ? count - 1 - offsetIndex : offsetIndex
+                return Self.fixtureDocument(index)
             }
             fixtureOffsets[session.id] = end < count ? end : nil
             return CollectionPage(documents: documents.map { Self.fixtureProjection($0, fields: session.query?.fields ?? []) }, hasMore: end < count, elapsedMS: 150)
         }
         #endif
         let page = try await session.client.browsePage(id: session.id, database: session.database,
-                                                      collection: session.collection, start: start, query: session.query)
+                                                      collection: session.collection, start: start, query: session.query, order: session.order)
         guard activeProfileID == session.connectionID, clients[session.connectionID] === session.client else {
             await session.client.closeBrowse(id: session.id)
             throw CancellationError()
@@ -297,8 +353,7 @@ final class AppModel: ObservableObject {
                 for offset in 0..<min(41, request.rowLimit) {
                     try Task.checkCancellation()
                     let index = request.query.descending ? 40 - offset : offset
-                    let document = JSONValue.object(["_id": .object(["$numberLong": .string(String(9_007_199_254_740_993 + index))]),
-                                                     "item": .string("Fixture order \(index + 1)"), "synthetic": .bool(true)])
+                    let document = Self.fixtureDocument(index)
                     try writer.write(Self.fixtureProjection(document, fields: request.query.fields))
                     progress(writer.rows, writer.bytes)
                     try await Task.sleep(for: .milliseconds(30))
@@ -320,13 +375,53 @@ final class AppModel: ObservableObject {
     }
 
     #if DEBUG
+    nonisolated private static func fixtureDocument(_ index: Int) -> JSONValue {
+        .object(["_id": .object(["$numberLong": .string(String(9_007_199_254_740_993 + index))]),
+                 "item": .string("Fixture order \(index + 1)"), "synthetic": .bool(true),
+                 "status": .string(index % 3 == 0 ? "Review" : "Ready"),
+                 "quantity": .object(["$numberInt": .string(String(index + 1))]),
+                 "customer": .object(["city": .string("Cedar Hill"), "phone": .null]),
+                 "tags": .array([.string("Fictional"), .string("Local fixture")])])
+    }
+
     nonisolated private static func fixtureProjection(_ document: JSONValue, fields: [String]) -> JSONValue {
-        // Synthetic schema has only top-level fields. Rejecting nested paths in
-        // fixture UI is preferable to pretending to emulate MongoDB array projection.
+        // The fixture projects top-level fields only. Nested-value inspection is local;
+        // this does not pretend to emulate MongoDB nested/array projection.
         guard !fields.isEmpty, case .object(let object) = document else { return document }
         return .object(object.filter { fields.contains($0.key) })
     }
     #endif
+
+    func reloadResultColumns() {
+        do {
+            let store = try resultColumnStore()
+            try store.load()
+            resultColumnPreferences = store.preferences
+            columnStorageError = nil
+        } catch { columnStorageError = error.localizedDescription }
+    }
+
+    func resultColumns(in context: FindPresetContext) -> [String] {
+        guard activeProfileID == context.connectionID else { return [] }
+        return resultColumnPreferences.first { $0.context == context }?.fields ?? []
+    }
+
+    func setResultColumns(_ fields: [String], in context: FindPresetContext) throws {
+        guard activeProfileID == context.connectionID, profiles.contains(where: { $0.id == context.connectionID }) else {
+            throw FindQuery.invalid("The active connection changed. Reopen the intended collection before changing display columns.")
+        }
+        let store = try resultColumnStore()
+        try store.set(fields, in: context)
+        resultColumnPreferences = store.preferences
+    }
+
+    private func resultColumnStore() throws -> ResultColumnStore {
+        if let columnStore { return columnStore }
+        guard let directory = applicationDirectory else { throw FindQuery.invalid("Local display-column storage is unavailable.") }
+        let store = ResultColumnStore(fileURL: directory.appendingPathComponent("result-columns.json"))
+        columnStore = store
+        return store
+    }
 
     func reloadFindPresets() {
         do {
@@ -382,6 +477,21 @@ final class AppModel: ObservableObject {
         let store = FindPresetStore(fileURL: directory.appendingPathComponent("saved-find-presets.json"))
         presetStore = store
         return store
+    }
+
+    // Intentionally separate from the manual workbench. No write permit,
+    // editor state, transcript or history entry can enter the Ask path.
+    func runAskedRead(_ plan: AskPlan, session: CollectionBrowseSession) async throws -> QueryExecution {
+        try Task.checkCancellation()
+        guard !isSyntheticUI, activeProfileID == session.connectionID,
+              try activeClient() === session.client else { throw AskProblem.changed }
+        let request = try plan.request(in: session.askScope)
+        guard !request.operation.isWrite, request.authorizationID == nil else { throw AskProblem.write }
+        let result = try await session.client.runQuery(request)
+        try Task.checkCancellation()
+        guard activeProfileID == session.connectionID, try activeClient() === session.client,
+              result.operation == request.operation.rawValue else { throw AskProblem.changed }
+        return result
     }
 
     func prepareQuery(database: String, collection: String, operation: QueryOperation, sourceText: String) throws -> QueryRequest {
@@ -493,7 +603,7 @@ final class AppModel: ObservableObject {
         history.removeAll { $0.connectionID == id }
         saveHistory()
 
-        var presetCleanupError: String?
+        var cleanupErrors: [String] = []
         do {
             let store = try findPresetStore()
             try store.removeConnection(id)
@@ -501,8 +611,19 @@ final class AppModel: ObservableObject {
         } catch {
             // Credential removal has already succeeded and must not depend on
             // preset storage. Preserve unreadable data and report incomplete cleanup.
-            presetCleanupError = "Connection removed, but its saved queries could not be deleted. The local preset file was preserved. \(error.localizedDescription)"
+            cleanupErrors.append("Connection removed, but its saved queries could not be deleted. The local preset file was preserved. \(error.localizedDescription)")
         }
+
+        do {
+            let store = try resultColumnStore()
+            try store.removeConnection(id)
+            resultColumnPreferences = store.preferences
+        } catch {
+            cleanupErrors.append("Connection removed, but its display columns could not be deleted. The local preferences file was preserved. \(error.localizedDescription)")
+        }
+
+        do { try browseOrderStore().removeConnection(id) }
+        catch { cleanupErrors.append("The saved date field could not be removed. Its file was preserved.") }
 
         if activeProfileID == id {
             activeProfileID = profiles.first?.id
@@ -514,7 +635,7 @@ final class AppModel: ObservableObject {
         if let activeProfileID, clients[activeProfileID] == nil {
             await reconnect(activeProfileID)
         }
-        if let presetCleanupError { globalError = presetCleanupError }
+        if !cleanupErrors.isEmpty { globalError = cleanupErrors.joined(separator: "\n") }
     }
 
     private func activeClient() throws -> MongoDirectClient {
@@ -651,4 +772,9 @@ struct CollectionBrowseSession: Sendable {
     let collection: String
     fileprivate let client: MongoDirectClient
     let query: FindQuery?
+    let order: BrowseOrder
+
+    var askScope: AskScope {
+        .connected(FindPresetContext(connectionID: connectionID, database: database, collection: collection), scan: id)
+    }
 }

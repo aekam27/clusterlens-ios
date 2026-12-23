@@ -12,6 +12,7 @@ struct SetupView: View {
     @State private var name: String
     @State private var connectionString = ""
     @State private var revealsConnectionString = false
+    @State private var showsAsk = false
     @State private var isConnecting = false
     @State private var errorMessage: String?
 
@@ -25,16 +26,32 @@ struct SetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 16) {
-                        AppMark(size: 72)
-                        Text(mode == .firstConnection ? "Your clusters,\nin your pocket." : "Add another\nconnection.")
+                        AppMark(size: 54)
+                        Text(mode == .firstConnection ? "Ask your data\na question." : "Add another\nconnection.")
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .tracking(-0.8)
                         Text(mode == .firstConnection
-                             ? "Connect straight to MongoDB, keep multiple live sessions, and move between them without a gateway."
+                             ? "Speak or type in English. See the query, then get a plain answer from MongoDB."
                              : "Save another MongoDB connection securely on this iPhone and switch to it instantly.")
                             .font(.body)
                             .foregroundStyle(.secondary)
                             .lineSpacing(3)
+                    }
+
+                    if mode == .firstConnection {
+                        Button { showsAsk = true } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "waveform").font(.title.weight(.medium)).foregroundStyle(Color.mint)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Try Ask ClusterLens").font(.headline)
+                                    Text("Sample orders · No login needed").font(.footnote).foregroundStyle(.white.opacity(0.78))
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                            }
+                            .padding(18).foregroundStyle(.white)
+                            .background(Color(red: 0.025, green: 0.22, blue: 0.17), in: RoundedRectangle(cornerRadius: 18))
+                        }.buttonStyle(.plain).disabled(isConnecting).accessibilityIdentifier("tryAsk")
                     }
 
                     SectionCard {
@@ -106,6 +123,7 @@ struct SetupView: View {
                 }
                 .padding(22)
             }
+            .sheet(isPresented: $showsAsk) { AskView() }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(mode == .additionalConnection ? "Add Connection" : "")
             .navigationBarTitleDisplayMode(.inline)

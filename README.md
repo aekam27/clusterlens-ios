@@ -1,22 +1,30 @@
 # ClusterLens
 
-ClusterLens is a native MongoDB explorer for iPhone and iPad. It connects directly to MongoDB using the wire protocol over TLS—similar to MongoDB Compass, but designed for a mobile screen.
-
-![Platform](https://img.shields.io/badge/platform-iOS%2017%2B-111111)
-![Swift](https://img.shields.io/badge/Swift-5-orange)
-![MongoDB C Driver](https://img.shields.io/badge/MongoDB%20C%20Driver-2.3.3-00ED64)
+**Ask a MongoDB collection a question from an iPhone or iPad.** See the proposed read, tap **Get answer**, then explore the result as a chart or inspect the original BSON values. ClusterLens is an independent SwiftUI developer preview by Aekam Dhillon.
 
 <p align="center">
-  <img src="docs/clusterlens-direct-setup.png" alt="ClusterLens direct MongoDB connection screen on iPhone" width="360">
+  <img src="docs/ask-question.png" alt="Reviewing a read-only MongoDB aggregation on iPhone" width="260">
+  <img src="docs/ask-answer.png" alt="MongoDB result showing Mumbai with seven fictional orders" width="260">
 </p>
+
+## Try it without a database
+
+Open `ios/ClusterLens.xcodeproj`, run the **ClusterLens** scheme in Simulator and select **Try Ask ClusterLens**. Choose **Which city has the most orders?** and tap **Get answer**. The demo uses 18 local fictional orders. [Walk through all five read types, schema discovery, safeguards and limitations](docs/ask-clusterlens.md).
+
+For a connected read, open **Browse → database → collection → Ask ClusterLens**. Questions use local rules and, when available, Apple’s on-device language model for rephrasing. Voice requires on-device English recognition. No cloud AI key or gateway is needed. The approved read runs directly on the selected MongoDB server. Ask has no write permit and adds nothing to history. The manual editor retains its separate authentication and confirmation controls.
+
+**Feedback for the author** · When reviewing a query on your phone, which fields or filters would you want to check before tapping Get answer?
 
 ## What it does
 
+- Accepts typed and spoken questions for Find, Find One, Count, Distinct and a constrained set of aggregations
+- Tracks field presence, nulls and differing types as pages arrive. Samples stay inside the current collection scan
+- Looks for `updatedAt` and `createdAt` dates for newest-first browsing and remembers a sort override for each connection, database and collection
 - Connects with `mongodb://` and `mongodb+srv://` connection strings
 - Keeps multiple MongoDB sessions live and switches between them from one connection manager
 - Saves each connection for future launches without sending it to a ClusterLens server
 - Resolves Atlas DNS SRV and TXT records directly on iOS
-- Browses databases and collections, with forward-only document pages and lazy rows
+- Browses databases and collections with bounded forward-only pages, selectable display columns, compact phone cards and a tablet table
 - Runs `find`, `findOne`, aggregation, count, and distinct queries
 - Preserves BSON types in canonical Extended JSON, including 64-bit integers, decimals, `$oid`, and `$date`
 - Supports guarded insert, update, and delete operations
@@ -61,7 +69,7 @@ Avoid allowing `0.0.0.0/0` for normal use. It is convenient during a short test,
 
 Requirements:
 
-- macOS with Xcode 16 or newer
+- macOS with Xcode 26 or newer. This preview was built with Xcode 27
 - iOS 17 or newer
 - An Apple development team for installation on a physical iPhone
 
@@ -138,11 +146,13 @@ Only the active saved profile reconnects on launch; other profiles reconnect whe
 
 ### Paged collection browsing
 
-Open a regular collection from Browse to start a read-only cursor sorted by `_id` ascending with simple collation. Tap **Next page** to advance, **Restart** to begin a new scan, or **Query** for filters/projections and other operations. Views and other collection types continue to open the query workbench.
+Open a regular collection from Browse. Automatic order checks a page of up to 20 documents for a usable `updatedAt` or `createdAt` BSON date. If found, Browse replaces this probe with a fresh cursor sorted by that date, newest first. Descending `_id` breaks ties and serves as the fallback. If records have custom IDs and no trustworthy timestamp, Browse shows **ID order**. Ask explains that it cannot infer which record is newest. [See how custom IDs and fields like sequence work](docs/ask-clusterlens.md#what-if-a-collection-uses-custom-ids-and-has-no-timestamps). A BSON ObjectId approximates creation time and does not track later updates. When dates are available, tap the sort label to choose a date, force descending `_id`, or return to automatic detection. Tap **Next page** to advance, **Restart** to begin a new scan, or **Query** for filters/projections and other operations. Views and other collection types continue to open the query workbench.
 
-Each page holds at most 20 documents and 4 MiB of serialized document JSON. The previous page is released before loading the next one; there is no growing result array, deep `skip`, or client-side range boundary. One validated lookahead document determines whether another page exists. Rows load lazily, one document expands at a time, and the expanded display previews at most 16,384 characters. **Copy document** copies the complete canonical document only when tapped.
+Each page holds at most 20 documents and 4 MiB of serialized document JSON. The previous page is released before loading the next one; there is no growing result array, deep `skip`, or client-side range boundary. One validated lookahead document determines whether another page exists. Phone records show selected fields in compact cards; regular-width iPad layouts use a horizontally scrollable table. **Columns** chooses up to eight fields without running a query. Choices are remembered per connection/database/collection across navigation and app restarts, and shared with Filter & export. **Reset display columns** removes the saved override. Tap a value or record to inspect nested objects and arrays. Missing fields and null values have distinct labels, and canonical BSON numeric types retain their exact text. **Copy complete Extended JSON** copies the entire selected value explicitly. See [results workspace scope and verification](docs/results-workspace.md).
 
-The cursor closes on exhaustion, errors, cancellation, leaving the browser, backgrounding, or disconnect. Cancellation is cooperative: active I/O must return or time out. Failures and cursor expiry require Restart; there is no automatic query replay. This live scan is not a snapshot. Concurrent changes may produce omissions/repeats; `_id` ties across shards have server-defined tie ordering. Driver receive buffers, decoded Swift values, and temporary formatting allocations are outside the JSON byte budget. See [resource limits and validation gates](docs/production-foundation-audit.md#third-local-checkpoint--paged-collection-browsing).
+The cursor closes on exhaustion, errors, cancellation, leaving the browser, backgrounding, or disconnect. Cancellation is cooperative: active I/O must return or time out. When automatic date sorting fails to start, Browse retries once in descending `_id` order. Other failures and expired cursors require Restart. This live scan is not a snapshot. Concurrent changes may produce omissions/repeats; `_id` ties across shards have server-defined tie ordering. Driver receive buffers, decoded Swift values, and temporary formatting allocations are outside the JSON byte budget. See [resource limits and validation gates](docs/production-foundation-audit.md#third-local-checkpoint--paged-collection-browsing).
+
+In **Filter & export**, tap **Explain query plan** to inspect the current filter, selected fields and `_id` ordering. ClusterLens requests `queryPlanner` with a 10-second server limit. The card explains collection scans, index reads, mixed branches and explicit blocking sorts. It flags unrecognized or incomplete shapes and lists the underlying winning stages. **Raw planner JSON** preserves BSON field order, and you can continue an open preview after closing the plan.
 
 ### Exact numeric values
 
@@ -164,26 +174,11 @@ Write operations require all of the following:
 
 Write authorization is rechecked at native dispatch. Relocking revokes queued writes; a write already accepted for dispatch may still complete. Writes relock whenever the app leaves the foreground. Update and delete require a non-empty filter; prefer a specific `_id`. Aggregation is always read-only in ClusterLens. Use a read-only MongoDB user unless mobile writes are genuinely needed.
 
-## How the idea came to life with AI
-
-The initial request was simple: “MongoDB Compass, but for iPhone.” AI was used as a pair programmer to shape the product, write the SwiftUI interface, generate the Xcode project, build the query model, and run the first simulator tests.
-
-The first polished MVP was assembled in roughly **20 minutes**. After testing revealed that it accepted only a gateway URL, the app was reworked for a genuine direct connection. That revision took roughly **25 additional minutes** of active engineering: researching the available MongoDB drivers, cross-compiling the native C driver for iPhone and Simulator, adapting two unavailable iOS APIs, adding on-device SRV/TXT resolution, integrating TLS, and expanding the test suite.
-
-The multi-connection 0.3 update added independent live clients, migration, device-only persistence, connection switching, and per-cluster history in roughly **15 more minutes**. The current version therefore represents about **60 minutes of AI-assisted active engineering**, based on the project build timestamps. The important part was not generating a screen quickly; it was validating the native networking path and being honest about the extra work required when the first architecture did not match the intended product.
-
 ## Verification
 
-Previous revisions of the included project were validated with:
+Run `swift test` on macOS for the offline core suite. Run the **ClusterLens** scheme’s unit and UI tests in Xcode for platform behavior. The two suites overlap. See [the Ask verification record](docs/ask-clusterlens.md#review-status) for coverage and remaining device checks. Earlier milestones have separate [build and runtime notes](docs/build-runtime-validation.md).
 
-- an iPhone Simulator application build
-- a physical-iPhone (`iphoneos`) compilation
-- eleven passing unit tests
-- verification that the app embeds and links the iOS OpenSSL framework
-
-This foundation branch adds offline Swift checks (`scripts/test-foundation.sh`) and synthetic native bridge checks (`scripts/test-native-safety.sh`), plus a Foundation-only Swift package for XCTest-capable hosts. The current branch builds for the arm64 iOS simulator and as an unsigned Release iOS device app using Xcode 27.0. All 32 hosted XCTest tests pass on a fresh iOS 27.0 simulator. Selected synthetic iPhone/iPad browsing, filter and export workflows received manual UI QA; transport integration and physical-device validation remain open. See the [build and runtime record](docs/build-runtime-validation.md). See the [audit, validation limits, and launch gates](docs/production-foundation-audit.md).
-
-Live cluster behavior still depends on your Atlas user, IP allowlist, DNS, and cluster configuration. Test first with a non-production cluster and a read-only account.
+The Ask demo uses sample data only. Test real connections with a dedicated read-only account on a non-production database.
 
 ## Product direction
 
@@ -198,7 +193,7 @@ This is a developer MVP, not an App Store release. MongoDB does not publish an o
 - MongoDB C Driver 2.3.3 — Apache License 2.0
 - OpenSSL 3.6.3 XCFramework from `krzyzanowskim/OpenSSL-Package` — Apache License 2.0
 - Mozilla CA certificate bundle distributed by curl — Mozilla Public License 2.0
-- SwiftUI, LocalAuthentication, Security, and DNS-SD — Apple platform frameworks
+- SwiftUI, Speech, AVFoundation, Foundation Models, LocalAuthentication, Security and DNS-SD — Apple platform frameworks
 
 See `THIRD_PARTY_NOTICES.md` and the vendored license files for details.
 

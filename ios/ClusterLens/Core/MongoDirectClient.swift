@@ -106,7 +106,24 @@ actor MongoDirectClient {
         return try decode(result, errorPointer: errorPointer, as: QueryExecution.self)
     }
 
-    func browsePage(id: UUID, database: String, collection: String, start: Bool, query: FindQuery? = nil) throws -> CollectionPage {
+    func explainFind(database: String, collection: String, query: FindQuery) throws -> FindPlan {
+        try Task.checkCancellation()
+        guard let handle else { throw ClientError.notConnected }
+        let input = String(decoding: try JSONEncoder().encode(query.input), as: UTF8.self)
+        var error: UnsafeMutablePointer<CChar>?
+        let result = cl_mongo_explain_find(handle, database, collection, input, &error)
+        defer {
+            if let result { cl_mongo_free(result) }
+            if let error { cl_mongo_free(error) }
+        }
+        try Task.checkCancellation()
+        guard let result else {
+            throw ClientError.mongo(error.map { String(cString: $0) } ?? "MongoDB did not return a query plan.")
+        }
+        return try FindPlan(plannerJSON: String(cString: result))
+    }
+
+    func browsePage(id: UUID, database: String, collection: String, start: Bool, query: FindQuery? = nil, order: BrowseOrder = .byID) throws -> CollectionPage {
         try Task.checkCancellation()
         guard let handle else { throw ClientError.notConnected }
         if start {
@@ -116,8 +133,9 @@ actor MongoDirectClient {
         }
         var errorPointer: UnsafeMutablePointer<CChar>?
         let result: UnsafeMutablePointer<CChar>?
-        let queryText = String(decoding: try JSONEncoder().encode(query?.input ?? FindQuery(rawFilter: "{}").input), as: UTF8.self)
         if start {
+            let queryText = try query.map { String(decoding: try JSONEncoder().encode($0.input), as: UTF8.self) }
+                ?? order.queryText()
             result = database.withCString { databasePointer in
                 collection.withCString { collectionPointer in
                     queryText.withCString { queryPointer in

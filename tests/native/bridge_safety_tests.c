@@ -1,6 +1,9 @@
 // Exercise the production bridge's internal boundaries with synthetic BSON only.
 // No connect/execute call is allowed for a valid query in this harness.
+// Capture the BSON at the driver's read-command boundary during Explain tests.
+#define mongoc_collection_read_command_with_opts capture_read_command
 #include "../../ios/ClusterLens/Core/MongoBridge.c"
+#undef mongoc_collection_read_command_with_opts
 #include <assert.h>
 
 static bson_t *parse(const char *json) {
@@ -8,6 +11,43 @@ static bson_t *parse(const char *json) {
    bson_t *value = bson_new_from_json((const uint8_t *)json, -1, &error);
    assert(value);
    return value;
+}
+
+static int explain_calls;
+static const char *explain_reply;
+
+bool capture_read_command(mongoc_collection_t *collection, const bson_t *command,
+                          const mongoc_read_prefs_t *prefs, const bson_t *opts,
+                          bson_t *reply, bson_error_t *error) {
+   explain_calls++;
+   assert(strcmp(mongoc_collection_get_name(collection), "orders") == 0);
+   assert(prefs == NULL && opts == NULL);
+   assert(bson_count_keys(command) == 3);
+   assert(strcmp(cl_string_value(command, "verbosity"), "queryPlanner") == 0);
+   assert(cl_integer_value(command, "maxTimeMS", -1) == CL_READ_MAX_TIME_MS);
+   bson_t inner, filter, projection, sort, collation;
+   assert(cl_document_value(command, "explain", &inner));
+   bson_iter_t first;
+   assert(bson_iter_init(&first, &inner) && bson_iter_next(&first));
+   assert(strcmp(bson_iter_key(&first), "find") == 0 && strcmp(bson_iter_utf8(&first, NULL), "orders") == 0);
+   assert(bson_count_keys(&inner) == 6);
+   assert(cl_document_value(&inner, "filter", &filter));
+   assert(cl_integer_value(&filter, "serial", 0) == INT64_C(9007199254740993));
+   assert(cl_document_value(&inner, "projection", &projection));
+   assert(cl_integer_value(&projection, "item", -1) == 1 && cl_integer_value(&projection, "_id", -1) == 0);
+   assert(cl_document_value(&inner, "sort", &sort) && cl_integer_value(&sort, "_id", 0) == -1);
+   assert(cl_document_value(&inner, "collation", &collation));
+   assert(strcmp(cl_string_value(&collation, "locale"), "simple") == 0);
+   assert(cl_integer_value(&inner, "batchSize", 0) == CL_BROWSE_PAGE_SIZE + 1);
+   bson_destroy(&inner); bson_destroy(&filter); bson_destroy(&projection); bson_destroy(&sort); bson_destroy(&collation);
+
+   if (!explain_reply) {
+      bson_init(reply);
+      bson_set_error(error, MONGOC_ERROR_COMMAND, 50, "fixture planning timed out");
+      return false;
+   }
+   assert(bson_init_from_json(reply, explain_reply, -1, error));
+   return true;
 }
 
 static void test_aggregation_guards(void) {
@@ -225,8 +265,10 @@ static mongoc_cursor_t *synthetic_browse_cursor(mongoc_client_t *client, int cou
 }
 
 static void test_browse_order_and_boundaries(void) {
-   bson_t options, sort, collation;
-   cl_browse_options(&options);
+   bson_t find = BSON_INITIALIZER, options = BSON_INITIALIZER, sort, collation;
+   assert(cl_build_find("orders", "{\"filter\":{},\"projection\":{},\"sort\":{\"_id\":1}}", &find, NULL));
+   cl_browse_options(&find, &options);
+   bson_destroy(&find);
    assert(cl_document_value(&options, "sort", &sort));
    assert(bson_count_keys(&sort) == 1 && cl_integer_value(&sort, "_id", 0) == 1);
    assert(cl_document_value(&options, "collation", &collation));
@@ -291,6 +333,50 @@ static void test_browse_order_and_boundaries(void) {
       cl_mongo_browse_close(&client); // repeated close is safe
       mongoc_client_destroy(client.value);
    }
+}
+
+static void test_find_explain_dispatch_and_cursor(void) {
+   CLMongoClient client = {0};
+   client.value = mongoc_client_new("mongodb://example.invalid/");
+   client.browse_cursor = synthetic_browse_cursor(client.value, 21, 0);
+   char *error = NULL;
+   char *page = cl_mongo_browse_next(&client, &error);
+   assert(page && !error && client.browse_pending);
+   bson_free(page);
+
+   // Extra input keys cannot select the command, timeout, collection or verbosity.
+   const char *query = "{\"filter\":{\"serial\":{\"$numberLong\":\"9007199254740993\"}},"
+      "\"projection\":{\"item\":1,\"_id\":0},\"sort\":{\"_id\":-1},"
+      "\"find\":\"other\",\"verbosity\":\"executionStats\",\"maxTimeMS\":0}";
+   explain_reply = "{\"queryPlanner\":{\"winningPlan\":{\"stage\":\"IXSCAN\",\"indexName\":\"idx\"}},\"ok\":1}";
+   char *json = cl_mongo_explain_find(&client, "fixtures", "orders", query, &error);
+   assert(json && !error && explain_calls == 1);
+   bson_t *planner = parse(json);
+   bson_t *expected = parse("{\"winningPlan\":{\"stage\":\"IXSCAN\",\"indexName\":\"idx\"}}");
+   assert(bson_equal(planner, expected));
+   bson_destroy(planner); bson_destroy(expected); bson_free(json);
+
+   explain_reply = "{}";
+   assert(!cl_mongo_explain_find(&client, "fixtures", "orders", query, &error));
+   assert(error && strstr(error, "planner document")); bson_free(error); error = NULL;
+   explain_reply = NULL;
+   assert(!cl_mongo_explain_find(&client, "fixtures", "orders", query, &error));
+   assert(error && strstr(error, "timed out")); bson_free(error); error = NULL;
+   const char *invalid[] = {"{}", "{\"filter\":[],\"projection\":{},\"sort\":{}}",
+      "{\"filter\":{\"$where\":\"x\"},\"projection\":{},\"sort\":{}}"};
+   for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+      assert(!cl_mongo_explain_find(&client, "fixtures", "orders", invalid[i], &error) && error);
+      bson_free(error); error = NULL;
+   }
+   assert(explain_calls == 3);
+   page = cl_mongo_browse_next(&client, &error);
+   assert(page && !error && !client.browse_cursor);
+   bson_t *next = parse(page);
+   bson_t documents, last;
+   assert(cl_array_value(next, "documents", &documents) && bson_count_keys(&documents) == 1);
+   assert(cl_document_value(&documents, "0", &last) && cl_integer_value(&last, "ordinal", -1) == 20);
+   bson_destroy(&last); bson_destroy(&documents); bson_destroy(next); bson_free(page);
+   mongoc_client_destroy(client.value);
 }
 
 static void test_browse_failure_and_close(void) {
@@ -409,7 +495,8 @@ int main(int argc, char **argv) {
    test_canonical_numbers();
    test_browse_order_and_boundaries();
    test_browse_failure_and_close();
+   test_find_explain_dispatch_and_cursor();
    mongoc_cleanup();
-   puts("PASS: 10 native bridge safety groups (synthetic BSON; no network)");
+   puts("PASS: 11 native bridge safety groups (synthetic BSON; no network)");
    return 0;
 }

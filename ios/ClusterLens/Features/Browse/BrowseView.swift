@@ -4,6 +4,7 @@ import UIKit
 struct BrowseView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showsConnections = false
+    @State private var showsSample = false
 
     var body: some View {
         NavigationStack {
@@ -53,6 +54,12 @@ struct BrowseView: View {
                     }
                 }
 
+                if !model.isSyntheticUI {
+                    Button { showsSample = true } label: {
+                        Label("Try Ask with sample orders", systemImage: "waveform")
+                    }.accessibilityIdentifier("tryAsk")
+                }
+
                 Section("Databases") {
                     if case .connecting = model.activeConnectionStatus, model.databases.isEmpty {
                         HStack {
@@ -92,6 +99,7 @@ struct BrowseView: View {
             }
             .navigationTitle("Browse")
             .refreshable { await model.refreshDatabases() }
+            .sheet(isPresented: $showsSample) { AskView() }
             .sheet(isPresented: $showsConnections) {
                 ConnectionManagerView()
                     .environmentObject(model)
@@ -212,15 +220,36 @@ private struct CollectionBrowserView: View {
     @State private var pageTask: Task<Void, Never>?
     @State private var isLoading = false
     @State private var didStart = false
-    @State private var expandedRow: Int?
+    @State private var showsAsk = false
+    @State private var askSchema: AskSchema?
+    @State private var preferredOrder: BrowseOrder?
+    @State private var order: BrowseOrder = .byID
+    @State private var orderMessage: String?
+    @State private var choosingOrder = false
+    @State private var inspectedValue: InspectedValue?
     @State private var message: String?
 
     var body: some View {
         List {
             Section {
-                Text("Forward scan · _id ascending")
-                    .font(.subheadline.weight(.semibold))
-                Text("Up to 20 documents per page. Only the current page is kept. Concurrent database changes can affect this live scan.")
+                if !model.isSyntheticUI, window.page != nil, askSchema != nil {
+                    Button { showsAsk = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "waveform").font(.title3.weight(.bold))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Ask ClusterLens").font(.headline)
+                                Text("Speak or type a question · Read only").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold())
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.borderless).accessibilityIdentifier("askCollection")
+                }
+                orderControl
+                if let orderMessage {
+                    Text(orderMessage).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(orderDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
@@ -245,15 +274,9 @@ private struct CollectionBrowserView: View {
                 }
             }
 
-            if let page = window.page {
+            if let page = window.page, let session {
                 Section("Page \(window.pageNumber) · \(page.documents.count) \(page.documents.count == 1 ? "document" : "documents") · \(window.documentsSeen) seen") {
-                    ForEach(Array(page.documents.enumerated()), id: \.offset) { index, document in
-                        BrowseDocumentRow(document: document, ordinal: window.documentsSeen - page.documents.count + index + 1,
-                                          isExpanded: expandedRow == index) {
-                            expandedRow = expandedRow == index ? nil : index
-                        }
-                        .id("\(window.pageNumber)-\(index)")
-                    }
+                    CollectionResultsView(documents: page.documents, context: FindPresetContext(connectionID: session.connectionID, database: database, collection: collection), inspectValue: { inspectedValue = $0 })
                     if page.documents.isEmpty { Text("No documents found.").foregroundStyle(.secondary) }
                     if !page.hasMore && !page.documents.isEmpty {
                         Text("End of this cursor.").font(.caption).foregroundStyle(.secondary)
@@ -261,6 +284,14 @@ private struct CollectionBrowserView: View {
                 }
             }
         }
+        .sheet(isPresented: $showsAsk) {
+            if let session, let askSchema, askSchema.scope == session.askScope {
+                AskView(session: session, schema: askSchema)
+            } else {
+                ContentUnavailableView("Open the collection again", systemImage: "arrow.clockwise")
+            }
+        }
+        .sheet(item: $inspectedValue) { ResultInspector(value: $0) }
         .navigationTitle(collection)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -272,38 +303,127 @@ private struct CollectionBrowserView: View {
         .task {
             if !didStart {
                 didStart = true
+                if let context {
+                    do { preferredOrder = try model.selectedOrder(in: context) }
+                    catch { orderMessage = "Couldn’t load your saved sort. Using automatic order." }
+                }
                 restart()
             }
         }
         .onDisappear { stop(message: "Browsing paused. Restart to open a new cursor.") }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { stop(message: "Browsing paused. Restart to open a new cursor.") }
+            if phase == .background || (phase == .inactive && !showsAsk) { stop(message: "Browsing paused. Restart to open a new cursor.") }
         }
     }
 
-    private func restart() {
+    private var context: FindPresetContext? {
+        model.activeProfileID.map { FindPresetContext(connectionID: $0, database: database, collection: collection) }
+    }
+
+    private var orderTitle: String {
+        if order == .byID { return "ID order · _id descending" }
+        if askSchema?.fields[order.field] != .date { return "Descending · \(order.field)" }
+        return "Newest first · \(order.field)"
+    }
+
+    private var orderDetail: String {
+        if order == .byID {
+            if askSchema?.hasObjectIDs == true {
+                return "20 per page. ObjectIds give an approximate creation order. Updates can be newer."
+            }
+            return "20 per page. ID order doesn’t tell us which records are newest."
+        }
+        return "20 per page. Descending _id breaks ties. Live results can change."
+    }
+
+    private var dateFields: [String] {
+        var names = askSchema?.names.filter { askSchema?.fields[$0] == .date && $0 != "_id" } ?? []
+        if order != .byID && !names.contains(order.field) { names.append(order.field) }
+        return names
+    }
+
+    @ViewBuilder private var orderControl: some View {
+        if dateFields.isEmpty && preferredOrder == nil {
+            Label(orderTitle, systemImage: "arrow.down").font(.subheadline.weight(.semibold))
+        } else {
+            Button { choosingOrder.toggle() } label: {
+                HStack {
+                    Label(orderTitle, systemImage: "arrow.up.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: choosingOrder ? "chevron.up" : "chevron.down").font(.caption.bold())
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(isLoading)
+            .accessibilityIdentifier("browseOrder")
+            .accessibilityHint("Choose a date field, descending ID order, or automatic detection.")
+            if choosingOrder {
+                Text("Choose a date for this collection. This starts a new scan and remembers your choice.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button {
+                    choosingOrder = false
+                    chooseOrder(nil)
+                } label: {
+                    Label("Automatic · updatedAt, createdAt, then _id", systemImage: preferredOrder == nil ? "checkmark.circle.fill" : "circle")
+                }.buttonStyle(.borderless)
+                .disabled(isLoading)
+                .accessibilityIdentifier("orderAutomatic")
+                ForEach(["_id"] + dateFields, id: \.self) { path in
+                    Button {
+                        choosingOrder = false
+                        chooseOrder(path)
+                    } label: {
+                        Label(path, systemImage: preferredOrder?.field == path ? "checkmark.circle.fill" : "circle")
+                    }.buttonStyle(.borderless)
+                    .disabled(isLoading)
+                    .accessibilityIdentifier("orderBy_\(path)")
+                }
+            }
+        }
+    }
+
+    private func chooseOrder(_ field: String?) {
+        guard !isLoading, let context, field != preferredOrder?.field else { return }
+        if let field, field != "_id", askSchema?.fields[field] != .date { return }
+        do {
+            let selected = try field.map(BrowseOrder.init(field:))
+            preferredOrder = selected
+            orderMessage = nil
+            try model.rememberOrder(selected, in: context)
+        } catch { orderMessage = "This choice couldn’t be remembered. The previous saved order is unchanged." }
+        restart()
+    }
+
+    private func restart(using detected: BrowseOrder? = nil) {
         guard !isLoading else { return }
         stop(message: nil)
+        order = preferredOrder ?? detected ?? .byID
+        choosingOrder = false
         do {
-            let newSession = try model.prepareBrowsing(database: database, collection: collection)
+            let newSession = try model.prepareBrowsing(database: database, collection: collection, order: order)
             session = newSession
+            askSchema = AskSchema(scope: newSession.askScope, order: order)
             window.begin(newSession.id)
-            load(newSession, start: true)
+            load(newSession, start: true, detectDate: preferredOrder == nil && detected == nil)
         } catch {
             message = error.localizedDescription
         }
     }
 
-    private func load(_ request: CollectionBrowseSession, start: Bool) {
+    private func load(_ request: CollectionBrowseSession, start: Bool, detectDate: Bool = false) {
         guard !isLoading else { return }
         isLoading = true
         message = nil
-        expandedRow = nil
         window.releasePage()
         pageTask = Task {
+            var retryOrder: BrowseOrder?
             defer {
                 isLoading = false
                 pageTask = nil
+                if let retryOrder, session?.id == request.id, !Task.isCancelled {
+                    restart(using: retryOrder)
+                }
             }
             do {
                 let page = try await model.loadBrowsePage(request, start: start)
@@ -312,11 +432,35 @@ private struct CollectionBrowserView: View {
                     await model.closeBrowsing(request)
                     return
                 }
-                try window.accept(page, sessionID: request.id)
+                // Never display or merge the probe page when a date sort is
+                // available. The replacement opens a fresh cursor and sample.
+                if detectDate {
+                    let probe = AskSchema(scope: request.askScope, documents: page.documents)
+                    let dateOrder = BrowseOrder.automatic(in: probe)
+                    if dateOrder != .byID {
+                        retryOrder = dateOrder
+                        return
+                    }
+                }
+                if try window.accept(page, sessionID: request.id), askSchema?.scope == request.askScope {
+                    askSchema?.observe(page.documents)
+                    if order != .byID, askSchema?.fields[order.field] != .date {
+                        orderMessage = "The date field is missing or has different types in this sample. Check the sort above."
+                    }
+                }
             } catch {
                 await model.closeBrowsing(request)
                 if session?.id == request.id {
+                    // A server may be unable to sort a large collection without
+                    // an index. Fall back once, without hiding an explicit choice.
+                    if start, preferredOrder == nil, request.order != .byID,
+                       !Task.isCancelled, !(error is CancellationError) {
+                        orderMessage = "Couldn’t sort by \(request.order.field). Using descending _id for this scan."
+                        retryOrder = .byID
+                        return
+                    }
                     session = nil
+                    askSchema = nil
                     window.close()
                     message = error is CancellationError
                         ? "Read cancelled. Restart to browse again."
@@ -330,63 +474,8 @@ private struct CollectionBrowserView: View {
         pageTask?.cancel()
         if let session { Task { await model.closeBrowsing(session) } }
         session = nil
+        askSchema = nil
         window.close()
-        expandedRow = nil
         self.message = message
-    }
-}
-
-private struct BrowseDocumentRow: View {
-    let document: JSONValue
-    let ordinal: Int
-    let isExpanded: Bool
-    let toggle: () -> Void
-    @State private var preview = ""
-    @State private var isTruncated = false
-
-    private var identifier: String {
-        guard case .object(let fields) = document, let value = fields["_id"] else { return "No _id field" }
-        return value.browseLabel
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: toggle) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Document \(ordinal)").font(.caption).foregroundStyle(.secondary)
-                        Text(identifier).font(.system(.subheadline, design: .monospaced)).lineLimit(2)
-                    }
-                    Spacer()
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if isExpanded {
-                ScrollView(.horizontal) {
-                    Text(preview)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                }
-                .frame(maxHeight: 320)
-                if isTruncated {
-                    Text("Showing the first 16,384 characters. Copy includes the complete document.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Button("Copy document") { UIPasteboard.general.string = document.prettyPrinted }
-                    .font(.caption)
-            }
-        }
-        .onChange(of: isExpanded, initial: true) { _, expanded in
-            if expanded {
-                let formatted = document.prettyPrinted
-                preview = String(formatted.prefix(16_384))
-                isTruncated = formatted.count > 16_384
-            } else {
-                preview = ""
-                isTruncated = false
-            }
-        }
     }
 }

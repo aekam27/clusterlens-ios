@@ -10,7 +10,10 @@ struct FindWorkspaceView: View {
     @State private var rawMode = false
     @State private var rawFilter = "{}"
     @State private var fields = ""
-    @State private var descending = false
+    @State private var inspectedValue: InspectedValue?
+    @State private var planRequest: FindPlanRequest?
+    @State private var planInputError: String?
+    @State private var descending = true
     @State private var format: DataExportFormat = .json
     @State private var rowLimit = "1000"
     @State private var message: String?
@@ -22,7 +25,7 @@ struct FindWorkspaceView: View {
     @State private var progressRows = 0
     @State private var progressBytes = 0
     @State private var pendingExport: DataExportRequest?
-    @State private var exportResult: DataExportResult?
+    @State private var exportState = DataExportState()
     @State private var showResetBuilder = false
     @State private var showsSavedQueries = false
     @State private var presetName = ""
@@ -113,15 +116,25 @@ struct FindWorkspaceView: View {
                 Text("Live scan with simple collation; concurrent changes can affect results.").font(.caption).foregroundStyle(.secondary)
             }.disabled(busy)
             Section("Preview") {
+                Button("Explain query plan") {
+                    do {
+                        guard let context = presetContext else { throw ClientError.notConnected }
+                        planRequest = try FindPlanRequest(context: context, query: query())
+                        planInputError = nil
+                    } catch { planInputError = error.localizedDescription }
+                }
+                .disabled(busy)
+                .accessibilityHint("Shows MongoDB’s winning plan for the current filter, columns and sort")
+                if let planInputError {
+                    Text(planInputError).font(.footnote).foregroundStyle(.red)
+                }
                 Button("Apply filter and preview") { preview(start: true) }.disabled(busy)
-                if let page = previewState.page {
+                if let page = previewState.page, let session = previewState.session {
                     Text("Page \(previewState.pageNumber) · \(page.documents.count) documents")
-                    ForEach(Array(page.documents.enumerated()), id: \.offset) { _, document in
-                        DisclosureGroup(document.browseLabelForDocument) {
-                            Text(String(document.prettyPrinted.prefix(16_384))).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                            if document.prettyPrinted.count > 16_384 { Text("Preview shortened; use export for the complete document.").font(.caption) }
-                        }
-                    }
+                    CollectionResultsView(documents: page.documents, context: FindPresetContext(connectionID: session.connectionID, database: database, collection: collection), useForQuery: { chosen in
+                        fields = chosen.joined(separator: ", ")
+                        message = "Column editor updated. Apply the filter or review an export to use these fields."
+                    }, inspectValue: { inspectedValue = $0 })
                     if page.documents.isEmpty { Text("No documents found.") }
                     if page.hasMore { Button("Next preview page") { preview(start: false) }.disabled(busy) }
                     else { Text("End of this cursor.").font(.caption) }
@@ -135,11 +148,8 @@ struct FindWorkspaceView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Review export…") { prepareExport() }.disabled(busy)
                 if exporting { Text("\(progressRows) rows · \(progressBytes.formatted()) bytes written").monospacedDigit() }
-                if let exportResult {
-                    Text("\(exportResult.request.database).\(exportResult.request.collection) · \(exportResult.request.query.fields.isEmpty ? "All fields" : exportResult.request.query.fields.joined(separator: ", "))").font(.caption)
-                    Text(exportResult.summary).font(.footnote)
-                    ShareLink("Save or share \(exportResult.request.format.rawValue)", item: exportResult.url)
-                    Text("This temporary file is removed when you leave this screen or start another export. Save a copy using the share sheet.").font(.caption)
+                if let exportResult = exportState.result {
+                    CompletedExportView(result: exportResult)
                 }
             }
             if busy {
@@ -153,6 +163,8 @@ struct FindWorkspaceView: View {
         }
         .navigationTitle("Filter & export").navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .sheet(item: $planRequest) { request in FindPlanView(request: request) }
+        .sheet(item: $inspectedValue) { ResultInspector(value: $0) }
         .sheet(isPresented: $showsSavedQueries) {
             if let context = presetContext {
                 SavedFindPresetsView(context: context) { preset in loadPreset(preset, in: context) }
@@ -266,9 +278,9 @@ struct FindWorkspaceView: View {
     }
     private func export(_ request: DataExportRequest) {
         guard !busy else { return }
-        let id = UUID()
+        let id = exportState.begin()
         operationID = id
-        discardExport(); message = nil; busy = true; exporting = true; progressRows = 0; progressBytes = 0
+        message = nil; busy = true; exporting = true; progressRows = 0; progressBytes = 0
         if let retired = previewState.cancel() { Task { await model.closeBrowsing(retired) } }
         task = Task {
             defer {
@@ -285,21 +297,35 @@ struct FindWorkspaceView: View {
                     try? FileManager.default.removeItem(at: result.url)
                     return
                 }
-                exportResult = result
+                exportState.complete(result, for: id)
             } catch {
+                exportState.cancel(id)
                 if operationID == id { message = error is CancellationError ? "Export cancelled. The partial file was discarded." : error.localizedDescription }
             }
         }
     }
     private func stop() {
         task?.cancel()
+        exportState.cancel()
         if let retired = previewState.cancel() {
             Task { await model.closeBrowsing(retired) }
             message = busy ? "Read cancelled. Apply the filter again to restart." : "Preview paused. Apply the filter again to restart."
         }
         // Keep busy until the current native call returns or times out.
     }
-    private func discardExport() { if let result = exportResult { try? FileManager.default.removeItem(at: result.url) }; exportResult = nil }
+    private func discardExport() { exportState.discard() }
+}
+
+struct CompletedExportView: View {
+    let result: DataExportResult
+
+    var body: some View {
+        Text("Last completed export").font(.headline)
+        Text("\(result.request.database).\(result.request.collection) · \(result.request.query.fields.isEmpty ? "All fields" : result.request.query.fields.joined(separator: ", "))").font(.caption)
+        Text(result.summary).font(.footnote)
+        ShareLink("Save or share \(result.request.format.rawValue)", item: result.url)
+        Text("This file stays available if another export fails or is cancelled. It is removed when a replacement finishes or you leave this screen. Save a copy using the share sheet.").font(.caption)
+    }
 }
 
 private extension JSONValue {
