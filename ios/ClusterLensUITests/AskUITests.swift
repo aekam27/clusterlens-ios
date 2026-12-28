@@ -1,20 +1,21 @@
 import XCTest
 
 final class AskUITests: XCTestCase {
-    private func launch() -> XCUIApplication {
+    private func launch(captureSetup: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--synthetic-ui", "--ask-setup"]
         app.launch()
         let enter = app.buttons["tryAsk"]
         XCTAssertTrue(enter.waitForExistence(timeout: 10))
+        if captureSetup { capture(app, "First launch") }
         enter.tap()
         XCTAssertTrue(app.buttons["askMic"].waitForExistence(timeout: 5))
         return app
     }
 
     func testSampleRanksCitiesAndShowsUnderlyingQuery() {
-        let app = launch()
+        let app = launch(captureSetup: true)
         capture(app, "Ask examples")
         app.buttons["askExample0"].tap()
         let summary = app.staticTexts["askSummary"]
@@ -36,6 +37,46 @@ final class AskUITests: XCTestCase {
         app.buttons["New question"].tap()
         XCTAssertFalse(answer.exists)
         XCTAssertFalse(summary.exists)
+    }
+
+    func testRemainingSampleReadsRequireReviewAndOpenInspector() {
+        let app = launch()
+        let answer = app.staticTexts["askAnswer"]
+        for (index, operation, headline) in [
+            (1, "countDocuments", "10 orders"), (2, "findOne", "Total is 2150"),
+            (3, "find", "Showing 3 orders"), (4, "distinct", "5 cities"),
+            (5, "aggregate", "Average total by city")
+        ] {
+            let prompt = app.buttons["askExample\(index)"]
+            if !prompt.isHittable { app.swipeUp() }
+            prompt.tap()
+            XCTAssertTrue(app.staticTexts["askSummary"].waitForExistence(timeout: 5))
+            XCTAssertFalse(answer.exists)
+            let label = NSPredicate(format: "label == %@", "MongoDB · \(operation)")
+            XCTAssertTrue(app.descendants(matching: .any).matching(label).firstMatch.exists)
+            app.buttons["askSubmit"].tap()
+            XCTAssertTrue(answer.waitForExistence(timeout: 5))
+            XCTAssertEqual(answer.label, headline)
+            capture(app, "Answer \(operation)")
+            if index == 1 {
+                if !prompt.isHittable { app.swipeUp() }
+                prompt.tap()
+                XCTAssertTrue(app.buttons["askSubmit"].waitForExistence(timeout: 4))
+                XCTAssertFalse(answer.exists)
+            } else if index == 2 {
+                let inspect = app.buttons["inspectAskResult"]
+                if !inspect.isHittable { app.swipeUp() }
+                inspect.tap()
+                XCTAssertTrue(app.navigationBars["Read result"].waitForExistence(timeout: 5))
+                app.buttons["inspectorNode_0_Value"].tap()
+                XCTAssertTrue(app.staticTexts["2150"].waitForExistence(timeout: 4))
+                XCTAssertTrue(app.staticTexts["1012"].exists)
+                capture(app, "Inspect biggest order")
+                app.navigationBars["Read result"].buttons["Done"].tap()
+            }
+            app.buttons["New question"].tap()
+            XCTAssertFalse(answer.exists)
+        }
     }
 
     func testCustomIDCannotAnswerNewestWithoutTime() {

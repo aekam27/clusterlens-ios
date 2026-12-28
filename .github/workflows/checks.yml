@@ -1,0 +1,46 @@
+name: ClusterLens checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Swift and foundation tests
+        run: |
+          xcodebuild -version
+          swift test -j 3
+          scripts/test-foundation.sh
+      - name: Fetch the pinned driver source for native checks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: mongodb/mongo-c-driver
+          ref: 8e4e0494ae425b5b5297bab81ea8fac8786ede78 # 2.3.3
+          path: .native-build/mongo-c-driver
+          persist-credentials: false
+      - name: Check the native bridge, BSON values and pagination
+        run: |
+          git -C .native-build/mongo-c-driver apply "$PWD/driver-patches/ios-compat.patch"
+          scripts/test-native-safety.sh
+          scripts/test-numeric-roundtrip.sh
+          scripts/test-pagination.sh
+      - name: Build iPhone and iPad release and simulator tests
+        run: |
+          xcodebuild -quiet -project ios/ClusterLens.xcodeproj -scheme ClusterLens -configuration Release -destination 'generic/platform=iOS' -derivedDataPath .native-build/ios CODE_SIGNING_ALLOWED=NO build
+          app=.native-build/ios/Build/Products/Release-iphoneos/ClusterLens.app
+          cmp ios/ClusterLens/Resources/cacert.pem "$app/cacert.pem"
+          test -f "$app/Frameworks/OpenSSL.framework/OpenSSL"
+          xcodebuild -quiet -project ios/ClusterLens.xcodeproj -scheme ClusterLens -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .native-build/sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Sign and exercise the standalone Mac app
+        run: python3 scripts/package-mac.py --check-only

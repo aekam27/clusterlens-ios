@@ -8,6 +8,26 @@ import XCTest
 final class ClusterLensTests: XCTestCase {
     #if !SWIFT_PACKAGE && DEBUG
     @MainActor
+    func testCredentialReplacementAndRemovalAreScoped() throws {
+        let service = KeychainService()
+        let account = "test." + UUID().uuidString
+        let other = "test." + UUID().uuidString
+        defer {
+            try? service.delete(account: account)
+            try? service.delete(account: other)
+        }
+        XCTAssertNil(try service.read(account: account))
+        try service.save("fictional A", account: account)
+        try service.save("fictional B", account: other)
+        try service.save("replacement", account: account)
+        XCTAssertEqual(try service.read(account: account), "replacement")
+        try service.delete(account: account)
+        try service.delete(account: account)
+        XCTAssertNil(try service.read(account: account))
+        XCTAssertEqual(try service.read(account: other), "fictional B")
+    }
+
+    @MainActor
     func testSyntheticCoordinatorPagesWithoutConnectionsAndKeepsWritesLocked() async throws {
         let model = AppModel(syntheticUI: true)
         await model.bootstrap()

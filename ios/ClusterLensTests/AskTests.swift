@@ -36,6 +36,19 @@ final class AskTests: XCTestCase {
         XCTAssertEqual(operations, [.find, .findOne, .countDocuments, .distinct, .aggregate])
     }
 
+    func testSampleReadsReturnTheExpectedRecordsAndGroups() throws {
+        let biggest = try answer("What’s the biggest order?")
+        XCTAssertEqual(biggest.result, AskSample.documents[11])
+        let paid = try answer("Show 3 paid orders over 500")
+        XCTAssertEqual(paid.records, [15, 11, 9].map { AskSample.documents[$0] })
+        let cities = try answer("What are the different cities?")
+        XCTAssertEqual(cities.records, ["Delhi", "Jaipur", "Kochi", "Mumbai", "Pune"].map(JSONValue.string))
+        let ranking = try answer("Which city has the most orders?")
+        XCTAssertEqual(ranking.groups.map { $0.0 }, ["Mumbai", "Pune", "Delhi", "Jaipur", "Kochi"])
+        XCTAssertEqual(ranking.groups.map { $0.1 }, ["7", "5", "3", "2", "1"])
+        XCTAssertEqual(try answer("How many orders are paid?").result, .integer(10))
+    }
+
     func testSimpleQuestionsAndSpokenNumbers() throws {
         XCTAssertEqual(try answer("Which city has the most orders?").headline, "Mumbai has 7 orders")
         XCTAssertEqual(try answer("How many orders are paid?").headline, "10 orders")
