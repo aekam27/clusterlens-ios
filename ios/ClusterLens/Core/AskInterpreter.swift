@@ -123,8 +123,13 @@ extension AskInterpretation {
         let session = LanguageModelSession(model: model, instructions: instructions)
         let answer: LocalSuggestion
         do {
-            answer = try await session.respond(to: prompt, generating: LocalSuggestion.self,
-                options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 180)).content
+            // The Xcode 27 SDK renamed the sampling argument.
+            #if compiler(>=6.4)
+            let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 180)
+            #else
+            let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 180)
+            #endif
+            answer = try await session.respond(to: prompt, generating: LocalSuggestion.self, options: options).content
         } catch {
             try Task.checkCancellation()
             throw AskProblem.unavailable
