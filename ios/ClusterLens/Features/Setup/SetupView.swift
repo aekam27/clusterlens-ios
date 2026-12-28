@@ -32,7 +32,7 @@ struct SetupView: View {
                             .tracking(-0.8)
                         Text(mode == .firstConnection
                              ? "Speak or type in English. See the query, then get a plain answer from MongoDB."
-                             : "Save another MongoDB connection securely on this iPhone and switch to it instantly.")
+                             : "Connect to another cluster and switch between live sessions.")
                             .font(.body)
                             .foregroundStyle(.secondary)
                             .lineSpacing(3)
@@ -44,7 +44,7 @@ struct SetupView: View {
                                 Image(systemName: "waveform").font(.title.weight(.medium)).foregroundStyle(Color.mint)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Try Ask ClusterLens").font(.headline)
-                                    Text("Sample orders · No login needed").font(.footnote).foregroundStyle(.white.opacity(0.78))
+                                    Text("18 fictional orders · No login needed").font(.footnote).foregroundStyle(.white.opacity(0.78))
                                 }
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
@@ -61,7 +61,7 @@ struct SetupView: View {
 
                             VStack(alignment: .leading, spacing: 7) {
                                 Text("NAME").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                                TextField("Production", text: $name)
+                                TextField("My cluster", text: $name)
                                     .textFieldStyle(.roundedBorder)
                             }
 
@@ -101,7 +101,7 @@ struct SetupView: View {
                             } label: {
                                 HStack {
                                     if isConnecting { ProgressView().tint(.white) }
-                                    Text(isConnecting ? "Connecting to MongoDB…" : "Save & connect")
+                                    Text(isConnecting ? "Connecting to MongoDB…" : (KeychainService.sessionOnly ? "Connect for this session" : "Save & connect"))
                                 }
                                 .frame(maxWidth: .infinity)
                             }
@@ -112,16 +112,22 @@ struct SetupView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Label("Every connection string stays in this iPhone's device-bound Keychain.", systemImage: "key.fill")
-                        Label("Saved connection metadata is excluded from device backups.", systemImage: "externaldrive.badge.xmark")
-                        Label("Atlas must allow this iPhone's current public IP in Network Access.", systemImage: "network.badge.shield.half.filled")
+                        if KeychainService.sessionOnly {
+                            Label("Connections, history and saved queries last until you quit this Mac preview.", systemImage: "clock")
+                        } else {
+                            Label("Connection strings use the device-bound Keychain.", systemImage: "key.fill")
+                            Label("Saved connection metadata is excluded from backups.", systemImage: "externaldrive.badge.xmark")
+                        }
+                        Label("Atlas must allow your current public IP in Network Access.", systemImage: "network.badge.shield.half.filled")
                         Label("Use a dedicated database user with the minimum permissions you need.", systemImage: "person.badge.shield.checkmark")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineSpacing(2)
                 }
+                .frame(maxWidth: 580, alignment: .leading)
                 .padding(22)
+                .frame(maxWidth: .infinity)
             }
             .sheet(isPresented: $showsAsk) { AskView() }
             .background(Color(.systemGroupedBackground))

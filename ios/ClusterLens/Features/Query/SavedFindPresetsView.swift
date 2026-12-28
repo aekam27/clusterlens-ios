@@ -49,6 +49,9 @@ struct SavedFindPresetsView: View {
                 }
                 if let message { Section { Text(message).foregroundStyle(.red) } }
                 Section {
+                    if KeychainService.sessionOnly {
+                        Label("Saved queries clear when you quit this Mac preview.", systemImage: "clock")
+                    }
                     Text("Stored only on this device, with the current connection identity and namespace. Presets contain filter values, which may be sensitive; do not save secrets. No connection URI or result documents are copied. Up to 100 presets and 2 MiB total.").font(.footnote).foregroundStyle(.secondary)
                 }
             }

@@ -264,7 +264,9 @@ final class SystemDNSResolver: DNSRecordResolving {
     }
 }
 
-private final class DNSQueryContext {
+// Setup finishes before callbacks start. Both the DNS callback and timeout
+// run on this context's same serial dispatch queue.
+private final class DNSQueryContext: @unchecked Sendable {
     let name: String
     let queue: DispatchQueue
     var continuation: CheckedContinuation<[Data], Error>?

@@ -18,6 +18,7 @@ struct AskView: View {
     @State private var selected: InspectedValue?
     @State private var elapsed: Double?
     @State private var revision = UUID()
+    @State private var scrollRequest = UUID()
 
     let session: CollectionBrowseSession?
     let schema: AskSchema
@@ -37,27 +38,32 @@ struct AskView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 17) {
-                    composer
-                    if let message = voice.message ?? issue {
-                        Label(message, systemImage: "info.circle.fill").font(.subheadline)
-                            .accessibilityIdentifier("askIssue")
-                            .foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 17) {
+                        composer.id("composer")
+                        if let message = voice.message ?? issue {
+                            Label(message, systemImage: "info.circle.fill").font(.subheadline)
+                                .accessibilityIdentifier("askIssue")
+                                .foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let answer, !voice.busy {
+                            AskAnswerView(answer: answer, elapsed: elapsed) { selected = $0 }
+                        }
+                        if session != nil || issue != nil { fieldsButton }
+                        prompts
+                        if session == nil && issue == nil { fieldsButton }
+                        details
                     }
-                    if let answer, !voice.busy {
-                        AskAnswerView(answer: answer, elapsed: elapsed) { selected = $0 }
-                    }
-                    if session != nil || issue != nil { fieldsButton }
-                    prompts
-                    if session == nil && issue == nil { fieldsButton }
-                    details
+                    .frame(maxWidth: 640)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 640)
-                .padding(16)
-                .frame(maxWidth: .infinity)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: scrollRequest) {
+                    reader.scrollTo("composer", anchor: .top)
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Ask ClusterLens")
             .navigationBarTitleDisplayMode(.inline)
@@ -67,22 +73,18 @@ struct AskView: View {
                 }
                 if !question.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        Button { question = ""; editing = true } label: { Image(systemName: "square.and.pencil") }
+                        Button { question = ""; scrollRequest = UUID(); editing = true } label: { Image(systemName: "square.and.pencil") }
                             .accessibilityLabel("New question").disabled(busy)
                     }
                 }
             }
             .sheet(isPresented: $showFields) {
-                AskFieldsView(schema: schema) { question = $0 }
+                AskFieldsView(schema: schema, choose: choose)
             }
             .sheet(item: $selected) { ResultInspector(value: $0) }
         }
         .onChange(of: question) { _, text in
-            reset()
-            if let plan = try? AskPlan(text, schema: schema) {
-                reviewedText = text
-                review = AskInterpretation(plan: plan, rephrasing: nil)
-            }
+            preview(text)
         }
         .onChange(of: voice.transcript) { _, value in
             if let value { question = value; voice.transcript = nil }
@@ -198,6 +200,22 @@ struct AskView: View {
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
+    private func preview(_ text: String) {
+        reset()
+        if let plan = try? AskPlan(text, schema: schema) {
+            reviewedText = text
+            review = AskInterpretation(plan: plan, rephrasing: nil)
+        }
+    }
+
+    private func choose(_ example: String) {
+        editing = false
+        // Choosing the same example twice must discard the previous answer too.
+        if question == example { preview(example) }
+        else { question = example }
+        scrollRequest = UUID()
+    }
+
     private var prompts: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(answer == nil ? "Try a question" : "Ask another question")
@@ -205,27 +223,32 @@ struct AskView: View {
             VStack(spacing: 0) {
                 ForEach(Array(examples.enumerated()), id: \.offset) { i, example in
                     if i > 0 { Divider().padding(.leading, 48) }
-                    Button {
-                        editing = false
-                        question = example
-                    } label: {
+                    let plan = try? AskPlan(example, schema: schema)
+                    Button { choose(example) } label: {
                         HStack(spacing: 13) {
-                            Image(systemName: symbol(for: example)).frame(width: 22)
+                            Image(systemName: symbol(for: plan?.read)).frame(width: 22)
                                 .foregroundStyle(.tint)
-                            Text(example).font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary).multilineTextAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(example).font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let plan {
+                                    Text(plan.operation.title)
+                                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer()
                             Image(systemName: "arrow.up.left").font(.caption.bold()).foregroundStyle(.secondary)
                         }
-                        .padding(.horizontal, 15).padding(.vertical, 14).contentShape(Rectangle())
+                        .padding(.horizontal, 15).padding(.vertical, 11).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(busy).accessibilityIdentifier("askExample\(i)")
                 }
             }.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
         }
     }
 
-    private func symbol(for question: String) -> String {
-        switch (try? AskPlan(question, schema: schema))?.read {
+    private func symbol(for read: AskPlan.Read?) -> String {
+        switch read {
         case .count: "number"
         case .summarize(.average, _, _, _): "function"
         case .summarize: "chart.bar.fill"
@@ -343,7 +366,7 @@ private struct AskAnswerView: View {
                 } label: {
                     Label("Inspect result", systemImage: "doc.text.magnifyingglass")
                         .font(.footnote.weight(.semibold))
-                }
+                }.accessibilityIdentifier("inspectAskResult")
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }

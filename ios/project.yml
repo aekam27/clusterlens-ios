@@ -33,6 +33,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: ClusterLens connects to MongoDB servers you choose on your local network.
         NSMicrophoneUsageDescription: ClusterLens listens only while you dictate a question in Ask.
         NSSpeechRecognitionUsageDescription: Turn your spoken question into editable text on this device.
         NSFaceIDUsageDescription: ClusterLens uses Face ID to unlock write queries.
@@ -51,8 +52,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aekam.ClusterLens
         PRODUCT_NAME: ClusterLens
-        MARKETING_VERSION: 0.3.0
-        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 0.4.0
+        CURRENT_PROJECT_VERSION: 2
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ClusterLensMac.entitlements
+        "TARGETED_DEVICE_FAMILY[sdk=macosx*]": "6"
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

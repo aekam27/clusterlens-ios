@@ -11,7 +11,7 @@ struct HistoryView: View {
                     ContentUnavailableView(
                         "No query history",
                         systemImage: "clock.arrow.circlepath",
-                        description: Text("Successful queries appear here and stay protected by iOS file encryption.")
+                        description: Text(KeychainService.sessionOnly ? "Manual queries appear here until you quit." : "Successful manual queries appear here on this device.")
                     )
                 } else {
                     List(model.activeHistory) { entry in

@@ -20,7 +20,7 @@ struct SettingsView: View {
                         }
                         LabeledContent("Discovery", value: profile.usesSRV ? "DNS SRV" : "Seed hosts")
                         LabeledContent("Status", value: connectionStatusTitle)
-                        Button("Manage \(model.profiles.count) saved connection\(model.profiles.count == 1 ? "" : "s")") {
+                        Button("Manage \(model.profiles.count) connection\(model.profiles.count == 1 ? "" : "s")") {
                             showsConnections = true
                         }
                     }
@@ -54,14 +54,17 @@ struct SettingsView: View {
                 }
 
                 Section("Privacy") {
-                    Label("URIs stored in the device-bound Keychain", systemImage: "key.fill")
-                    Label("Profiles and history excluded from backups", systemImage: "externaldrive.badge.xmark")
-                    Label("Local files use complete protection", systemImage: "lock.doc.fill")
+                    if KeychainService.sessionOnly {
+                        Label("Connections, history and preferences clear on quit", systemImage: "clock")
+                    } else {
+                        Label("Connection strings use the device-bound Keychain", systemImage: "key.fill")
+                        Label("Connection metadata is excluded from backups", systemImage: "externaldrive.badge.xmark")
+                    }
                     Label("No proxy or gateway involved", systemImage: "arrow.left.arrow.right")
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: "0.3.0")
+                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                     LabeledContent("Client", value: "Native SwiftUI")
                     LabeledContent("Transport", value: "MongoDB wire protocol + TLS")
                 }
@@ -76,7 +79,7 @@ struct SettingsView: View {
                             Task { await model.reconnect(id) }
                         }
                     }
-                    Button("Remove saved connection", role: .destructive) {
+                    Button("Remove connection", role: .destructive) {
                         confirmRemoval = true
                     }
                 }
@@ -94,24 +97,24 @@ struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("The connection remains saved on this iPhone and can be reconnected later.")
+                Text("You can reconnect from Settings while this profile is available.")
             }
-            .confirmationDialog("Remove this saved connection?", isPresented: $confirmRemoval) {
-                Button("Remove from this iPhone", role: .destructive) {
+            .confirmationDialog("Remove this connection?", isPresented: $confirmRemoval) {
+                Button("Remove from this device", role: .destructive) {
                     if let id = model.activeProfileID {
                         Task { await model.removeConnection(id) }
                     }
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("This permanently deletes its URI from the Keychain and removes its local query history.")
+                Text("This removes the connection string, query history and saved queries from this device.")
             }
         }
     }
 
     private var connectionStatusTitle: String {
         switch model.activeConnectionStatus {
-        case .saved: "Saved"
+        case .saved: "Disconnected"
         case .connecting: "Connecting"
         case .connected: "Connected"
         case .failed: "Needs attention"

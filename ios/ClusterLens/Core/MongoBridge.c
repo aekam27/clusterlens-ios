@@ -397,7 +397,7 @@ cl_mongo_connect(const char *uri_text, const char *ca_file, char **error_message
    }
 
    mongoc_client_set_error_api(native_client, 2);
-   mongoc_client_set_appname(native_client, "ClusterLens for iPhone");
+   mongoc_client_set_appname(native_client, "ClusterLens");
 
    bson_t command = BSON_INITIALIZER;
    bson_t reply = BSON_INITIALIZER;

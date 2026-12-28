@@ -82,6 +82,13 @@ final class AppModel: ObservableObject {
             return
         }
         #endif
+        if KeychainService.sessionOnly {
+            presetStore = FindPresetStore(fileURL: nil)
+            columnStore = ResultColumnStore(fileURL: nil)
+            orderStore = BrowseOrderStore(fileURL: nil)
+            isBootstrapping = false
+            return
+        }
         history = loadHistory()
         reloadFindPresets()
         reloadResultColumns()
@@ -127,6 +134,7 @@ final class AppModel: ObservableObject {
             usesSRV: summary.usesSRV
         )
 
+        let previousID = activeProfileID
         do {
             try keychain.save(trimmedURI, account: keychainAccount(for: id))
             profiles.append(newProfile)
@@ -134,7 +142,7 @@ final class AppModel: ObservableObject {
             try saveConnectionState()
         } catch {
             profiles.removeAll { $0.id == id }
-            if activeProfileID == id { activeProfileID = profiles.first?.id }
+            if activeProfileID == id { activeProfileID = previousID }
             try? keychain.delete(account: keychainAccount(for: id))
             await newClient.disconnect()
             throw error
@@ -187,7 +195,7 @@ final class AppModel: ObservableObject {
 
         do {
             guard let uri = try keychain.read(account: keychainAccount(for: id)) else {
-                throw ClientError.mongo("The saved connection string is missing from this iPhone's Keychain.")
+                throw ClientError.mongo("The saved connection string is missing on this device.")
             }
             let client = MongoDirectClient()
             try await client.connect(uri: uri)
@@ -678,7 +686,7 @@ final class AppModel: ObservableObject {
     }
 
     private func saveConnectionState() throws {
-        guard !isSyntheticUI else { return }
+        guard !isSyntheticUI, !KeychainService.sessionOnly else { return }
         guard var connectionStateURL else { throw ClientError.encoding }
         let stored = StoredConnectionState(profiles: profiles, activeProfileID: activeProfileID)
         let data = try JSONEncoder().encode(stored)
@@ -731,7 +739,7 @@ final class AppModel: ObservableObject {
     }
 
     private func saveHistory() {
-        guard !isSyntheticUI else { return }
+        guard !isSyntheticUI, !KeychainService.sessionOnly else { return }
         guard var historyURL,
               let data = try? JSONEncoder().encode(history) else { return }
         try? data.write(to: historyURL, options: [.atomic, .completeFileProtection])
@@ -750,7 +758,7 @@ final class AppModel: ObservableObject {
             return "TLS could not verify or reach the cluster. Confirm the hostname and use a server certificate issued by a trusted authority."
         }
         if lowercased.contains("server selection") || lowercased.contains("no suitable server") || lowercased.contains("timed out") {
-            return "The cluster could not be reached. Add this iPhone's current public IP to Atlas Network Access and confirm the cluster is running."
+            return "The cluster could not be reached. Add your current public IP to Atlas Network Access and confirm the cluster is running."
         }
         if lowercased.contains("dns") || lowercased.contains("srv") {
             return "Atlas DNS discovery failed. Check the mongodb+srv hostname and try a network that allows DNS SRV lookups."

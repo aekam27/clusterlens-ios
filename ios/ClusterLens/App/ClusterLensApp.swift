@@ -5,6 +5,20 @@ struct ClusterLensApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    #if targetEnvironment(macCatalyst)
+    init() {
+        if CommandLine.arguments.contains("--self-test") {
+            do {
+                try SampleChecks.run()
+                exit(EXIT_SUCCESS)
+            } catch {
+                print("ClusterLens self-test failed. Check the bundled resources and sample reads.")
+                exit(EXIT_FAILURE)
+            }
+        }
+    }
+    #endif
+
     var body: some Scene {
         WindowGroup {
             RootView()

@@ -27,6 +27,8 @@
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>ClusterLens uses Face ID to unlock write queries.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ClusterLens connects to MongoDB servers you choose on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ClusterLens listens only while you dictate a question in Ask.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

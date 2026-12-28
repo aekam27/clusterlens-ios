@@ -63,8 +63,12 @@ struct ConnectionManagerView: View {
                 }
 
                 Section("On-device privacy") {
-                    Label("URIs use device-bound Keychain storage", systemImage: "iphone.and.arrow.forward")
-                    Label("Connection metadata is excluded from backups", systemImage: "externaldrive.badge.xmark")
+                    if KeychainService.sessionOnly {
+                        Label("Connections, history and preferences clear on quit", systemImage: "clock")
+                    } else {
+                        Label("Connection strings use the device-bound Keychain", systemImage: "key.fill")
+                        Label("Connection metadata is excluded from backups", systemImage: "externaldrive.badge.xmark")
+                    }
                     Label("Nothing is synced through ClusterLens", systemImage: "icloud.slash")
                 }
                 .font(.footnote)
@@ -96,7 +100,7 @@ struct ConnectionManagerView: View {
                 ),
                 presenting: pendingRemoval
             ) { profile in
-                Button("Remove from this iPhone", role: .destructive) {
+                Button("Remove from this device", role: .destructive) {
                     Task {
                         await model.removeConnection(profile.id)
                         pendingRemoval = nil
@@ -105,7 +109,7 @@ struct ConnectionManagerView: View {
                 }
                 Button("Cancel", role: .cancel) { pendingRemoval = nil }
             } message: { profile in
-                Text("This deletes \(profile.name)'s saved URI from the Keychain and removes its local query history.")
+                Text("This deletes \(profile.name)'s connection string, local history and saved queries.")
             }
         }
     }
@@ -172,7 +176,7 @@ private struct ConnectionRow: View {
 private extension ConnectionStatus {
     var title: String {
         switch self {
-        case .saved: "Saved on device"
+        case .saved: "Disconnected"
         case .connecting: "Connecting…"
         case .connected: "Connected"
         case .failed: "Needs attention"
