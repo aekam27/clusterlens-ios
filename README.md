@@ -1,19 +1,30 @@
 # ClusterLens
 
-**Ask a MongoDB collection a question from an iPhone or iPad.** See the proposed read, tap **Get answer**, then explore the result as a chart or inspect the original BSON values. ClusterLens is an independent SwiftUI developer preview by Aekam Dhillon.
+**Ask a MongoDB collection a question from a Mac, iPhone or iPad.** See the proposed read, tap **Get answer**, then explore the result as a chart or inspect the original BSON values. ClusterLens is an independent SwiftUI developer preview by Aekam Dhillon.
+
+[**Download the Apple silicon Mac app**](https://github.com/aekam27/clusterlens-ios/releases/download/v0.4.0/ClusterLens-0.4.0-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/aekam27/clusterlens-ios/releases/tag/v0.4.0) · [Verification](docs/verification-0.4.md)
+
+**Mac requirements** · Apple silicon and macOS 14 or later. Drag ClusterLens to Applications. This sandboxed preview is ad-hoc signed and has no Apple notarization. macOS may block a downloaded copy. You can also build it from source with your signing team. The download keeps connections, history, saved queries and display preferences in memory until you quit. Files you explicitly export remain where you save them.
 
 <p align="center">
-  <img src="docs/ask-question.png" alt="Reviewing a read-only MongoDB aggregation on iPhone" width="260">
-  <img src="docs/ask-answer.png" alt="MongoDB result showing Mumbai with seven fictional orders" width="260">
+  <img src="docs/ask-examples.png" alt="Sample questions labeled with all five read types on iPhone" width="232">
+  <img src="docs/ask-question.png" alt="Reviewing a read-only MongoDB aggregation on iPhone" width="232">
+  <img src="docs/ask-answer.png" alt="MongoDB result showing Mumbai with seven fictional orders" width="232">
 </p>
 
 ## Try it without a database
 
-Open `ios/ClusterLens.xcodeproj`, run the **ClusterLens** scheme in Simulator and select **Try Ask ClusterLens**. Choose **Which city has the most orders?** and tap **Get answer**. The demo uses 18 local fictional orders. [Walk through all five read types, schema discovery, safeguards and limitations](docs/ask-clusterlens.md).
+Open the Mac app or run the **ClusterLens** scheme from `ios/ClusterLens.xcodeproj` in Simulator. Select **Try Ask ClusterLens**. Choose **Which city has the most orders?** and tap **Get answer**. The demo uses 18 local fictional orders. [Walk through all five read types, schema discovery, safeguards and limitations](docs/ask-clusterlens.md).
 
 For a connected read, open **Browse → database → collection → Ask ClusterLens**. Questions use local rules and, when available, Apple’s on-device language model for rephrasing. Voice requires on-device English recognition. No cloud AI key or gateway is needed. The approved read runs directly on the selected MongoDB server. Ask has no write permit and adds nothing to history. The manual editor retains its separate authentication and confirmation controls.
 
-**Feedback for the author** · When reviewing a query on your phone, which fields or filters would you want to check before tapping Get answer?
+| Try this with the sample orders | Reviewed read | Result |
+| --- | --- | --- |
+| Which city has the most orders? | `aggregate` | Mumbai leads with 7 |
+| How many orders are paid? | `countDocuments` | 10 |
+| What’s the biggest order? | `findOne` | Order 1012 totals 2,150 |
+| Show 3 paid orders over 500 | `find` | Orders 1016, 1012 and 1010 |
+| What are the different cities? | `distinct` | Delhi, Jaipur, Kochi, Mumbai and Pune |
 
 ## What it does
 
@@ -22,58 +33,60 @@ For a connected read, open **Browse → database → collection → Ask ClusterL
 - Looks for `updatedAt` and `createdAt` dates for newest-first browsing and remembers a sort override for each connection, database and collection
 - Connects with `mongodb://` and `mongodb+srv://` connection strings
 - Keeps multiple MongoDB sessions live and switches between them from one connection manager
-- Saves each connection for future launches without sending it to a ClusterLens server
-- Resolves Atlas DNS SRV and TXT records directly on iOS
-- Browses databases and collections with bounded forward-only pages, selectable display columns, compact phone cards and a tablet table
+- Resolves Atlas DNS SRV and TXT records on the device
+- Browses databases and collections with bounded forward-only pages, selectable display columns, compact phone cards and a table for wider screens
+- Includes a typed filter builder, raw Extended JSON filters, query plans and [bounded JSON and CSV export](docs/query-export-collections.md)
 - Runs `find`, `findOne`, aggregation, count, and distinct queries
 - Preserves BSON types in canonical Extended JSON, including 64-bit integers, decimals, `$oid`, and `$date`
 - Supports guarded insert, update, and delete operations
 - Formats and copies results, with query timing and local history
-- Stores every connection string in the non-synchronizing, this-device-only iOS Keychain
+- Uses device-only Keychain storage on iOS and in provisioned builds. The portable Mac download keeps credentials in memory
 - Keeps query history scoped to the active connection
-- Saves named find filters, column selections and `_id` ordering for reuse in the same connection and collection; loading fills the editor without running a query ([saved-query contract](docs/saved-queries.md))
-- Requires Face ID or the device passcode before enabling writes
+- Saves named find filters, column selections and `_id` ordering for reuse in the same connection and collection. Loading fills the editor without running a query ([saved-query contract](docs/saved-queries.md))
+- Requires device owner authentication before enabling manual writes
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A["ClusterLens on iPhone"] --> J["Multi-session coordinator"]
+    A["ClusterLens"] --> J["Multi-session coordinator"]
     J -->|"DNS SRV + TXT"| B["System DNS resolver"]
     J -->|"Independent wire-protocol sessions + TLS"| C["MongoDB clusters"]
-    D["Device-only iOS Keychain"] -->|"one URI per connection"| J
+    D["Keychain or temporary session memory"] -->|"one URI per connection"| J
     E["SwiftUI"] --> F["Small C bridge"]
     F --> G["MongoDB C Driver 2.3.3"]
     G --> H["OpenSSL 3.6.3"]
     I["Mozilla CA trust store"] --> H
 ```
 
-There is no web gateway, proxy, or Atlas Data API in the connection path. The repository includes prebuilt iOS XCFrameworks for the MongoDB C driver and OpenSSL so the Xcode project builds without an extra native toolchain step. TLS peers are verified against the bundled Mozilla CA store; certificate verification is never disabled.
+There is no web gateway, proxy, or Atlas Data API in the connection path. The repository includes prebuilt arm64 XCFrameworks for iOS, iOS Simulator and Mac Catalyst for the MongoDB C driver and OpenSSL so the Xcode project builds without an extra native toolchain step. TLS peers are verified against the bundled Mozilla CA store; certificate verification is never disabled.
 
 ## On-device connection storage
 
-ClusterLens 0.3 keeps one independent native client per live connection. Switching the active cluster does not close the other sessions, so returning to an already-connected cluster is immediate.
+ClusterLens 0.4 keeps one independent native client per live connection. Switching the active cluster does not close the other sessions, so returning to an already-connected cluster is immediate.
 
-Each complete URI is stored under a separate random connection ID in the iOS Keychain with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and Keychain synchronization disabled. The local profile index contains only the friendly name, hostname, SRV flag, and active ID. That index and query history use complete file protection and are excluded from device backups. ClusterLens has no account system, analytics backend, sync service, gateway, or connection-string API.
+The portable Mac app clears its connection list when you quit. Disconnect keeps the profile available for reconnecting within that session. Remove deletes it from the session.
+
+On iOS and in provisioned builds, each complete URI is stored under a separate random connection ID in the Keychain with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and Keychain synchronization disabled. The local profile index contains only the friendly name, hostname, SRV flag, and active ID. On iOS the index and query history use complete file protection and are excluded from device backups. ClusterLens has no account system, analytics backend, sync service, gateway, or connection-string API.
 
 ## Before connecting
 
 1. In MongoDB Atlas, create a dedicated database user. Start with read-only access to only the databases you need.
-2. In **Security → Network Access**, add the public IP currently used by the iPhone. Wi-Fi and cellular networks can have different, changing public IPs.
+2. In **Security → Network Access**, add the public IP currently used by your device. Wi-Fi and cellular networks can have different, changing public IPs.
 3. Copy the driver connection string from Atlas and replace the username and password placeholders.
 4. Percent-encode reserved characters in usernames and passwords. For example, `@` becomes `%40` and `:` becomes `%3A`.
 
 Avoid allowing `0.0.0.0/0` for normal use. It is convenient during a short test, but it exposes the cluster endpoint to connection attempts from the entire internet.
 
-## Run the app
+## Build from source
 
-Requirements:
+Use Xcode 26 or newer on an Apple silicon Mac. The project targets iOS and iPadOS 17 or later and Mac Catalyst 17 or later. The 0.4.0 checks used Xcode 27.
 
-- macOS with Xcode 26 or newer. This preview was built with Xcode 27
-- iOS 17 or newer
-- An Apple development team for installation on a physical iPhone
+1. Open `ios/ClusterLens.xcodeproj` and select **ClusterLens**.
+2. Choose an iPhone or iPad Simulator, a physical device, or **My Mac (Mac Catalyst)**. For a physical device or Keychain-enabled Mac build, select your development team and a bundle identifier it can provision.
+3. Run the app. Use the connection card or server icon in Browse to switch, reconnect, disconnect or remove a profile.
 
-The generated Xcode project is included. Open `ios/ClusterLens.xcodeproj`, select your development team, choose an iPhone or Simulator, and run. Tap the connection card or server icon in Browse to add, switch, reconnect, disconnect, or remove saved connections.
+Build the standalone Mac disk image locally without a development account using `python3 scripts/package-mac.py`. It writes the DMG and checksum to `.native-build/dist/`. The script checks a copy after ejecting the image. [Build and test instructions](docs/verification-0.4.md) include the optional driver rebuild and isolated database fixture.
 
 To regenerate the project after editing `project.yml`:
 
@@ -94,8 +107,8 @@ mongodb+srv://username:password@cluster0.example.mongodb.net/?retryWrites=true&w
 
 The most common causes are:
 
-- **The previous app build expected a gateway URL.** Version 0.2 connects directly and accepts MongoDB connection strings.
-- **Atlas Network Access does not include the iPhone's current public IP.** Add the IP used by the active Wi-Fi or cellular network.
+- **A gateway URL was supplied.** ClusterLens expects a MongoDB connection string.
+- **Atlas Network Access does not include your current public IP.** Add the IP used by the active Wi-Fi or cellular network.
 - **The password contains reserved characters.** Percent-encode characters such as `@`, `:`, `/`, `?`, `#`, `[`, and `]`.
 - **The database user or authentication database is wrong.** Verify the username, password, roles, and `authSource`.
 - **The network blocks DNS SRV queries.** Try another network or use the standard multi-host `mongodb://` string provided by your cluster administrator.
@@ -142,7 +155,7 @@ Find and aggregation previews are capped at 100 documents in the native bridge. 
 
 Read commands use a 10-second server execution limit. Connection selection, connection establishment, and socket waits have separate ceilings of 12, 10, and 15 seconds. These limits do not form one total deadline or guarantee immediate cancellation. Cancel read prevents queued work and discards late results; an in-flight native call must return or time out first. Aggregations cannot use `$out` or `$merge`, and do not enable disk spill.
 
-Only the active saved profile reconnects on launch; other profiles reconnect when selected. Already live sessions remain open when switching. Both connection-string schemes require TLS and certificate/hostname verification; disabling TLS or verification is rejected.
+With persistent storage, only the active profile reconnects at launch. Other profiles reconnect when selected. Already live sessions remain open when switching. Both connection-string schemes require TLS with certificate and hostname verification.
 
 ### Paged collection browsing
 
@@ -166,27 +179,27 @@ Plain integer input within the signed 64-bit range stays exact. For explicit dou
 
 ## Write safety
 
-Write operations require all of the following:
+Ask only produces reads. The manual editor checks three conditions before dispatching a write.
 
-1. the MongoDB user has the required write role;
-2. writes are unlocked with Face ID or the device passcode;
-3. the individual query is confirmed in the app against a captured operation, input, and connection.
+1. The MongoDB user must have permission for the operation.
+2. The device owner must authenticate to unlock writes.
+3. The user must confirm the operation, input and connection for this request.
 
-Write authorization is rechecked at native dispatch. Relocking revokes queued writes; a write already accepted for dispatch may still complete. Writes relock whenever the app leaves the foreground. Update and delete require a non-empty filter; prefer a specific `_id`. Aggregation is always read-only in ClusterLens. Use a read-only MongoDB user unless mobile writes are genuinely needed.
+The native client checks a single-use permit at dispatch. Relocking revokes queued writes. A write already sent may still finish. Switching connections or leaving the foreground relocks writes. Updates and deletes require a nonempty filter. Use a specific `_id` whenever possible. Aggregations are read-only.
 
 ## Verification
 
-Run `swift test` on macOS for the offline core suite. Run the **ClusterLens** scheme’s unit and UI tests in Xcode for platform behavior. The two suites overlap. See [the Ask verification record](docs/ask-clusterlens.md#review-status) for coverage and remaining device checks. Earlier milestones have separate [build and runtime notes](docs/build-runtime-validation.md).
+See [the 0.4.0 test record](docs/verification-0.4.md) for the tested platforms, results and commands. Run `swift test` on macOS for the offline core suite. Run the **ClusterLens** scheme’s unit and UI tests in Xcode for platform behavior. The two suites overlap. See [the Ask verification record](docs/ask-clusterlens.md#review-status) for coverage and remaining device checks. Earlier milestones have separate [build and runtime notes](docs/build-runtime-validation.md).
 
 The Ask demo uses sample data only. Test real connections with a dedicated read-only account on a non-production database.
 
 ## Product direction
 
-The goal is comprehensive MongoDB workflows with Compass-level usefulness and ease of use on iPhone/iPad, plus separately authorized Atlas capabilities. The current developer MVP is a foundation, not feature parity. See the [source-verified feature matrix and phased roadmap](docs/compass-atlas-roadmap.md) for implemented, partial, planned and gated workflows.
+The goal is comprehensive MongoDB workflows with Compass-level usefulness and ease of use across devices, plus separately authorized Atlas capabilities. The current developer preview covers a subset of that goal. See the [source-verified feature matrix and phased roadmap](docs/compass-atlas-roadmap.md) for implemented, partial, planned and gated workflows.
 
 ## Important status
 
-This is a developer MVP, not an App Store release. MongoDB does not publish an official Swift driver for iOS; this project cross-compiles the current MongoDB C driver and adds an iOS-specific compatibility layer. Before production use, complete a privacy review, external security review, TestFlight testing, dependency update process, and App Store policy review.
+This developer preview uses a cross-compiled MongoDB C driver and a small compatibility patch. Test with fictional data and a read-only role. Physical-device testing, TestFlight distribution, privacy and security reviews, dependency maintenance and App Store review remain separate work.
 
 ## Dependencies and licenses
 
@@ -196,7 +209,3 @@ This is a developer MVP, not an App Store release. MongoDB does not publish an o
 - SwiftUI, Speech, AVFoundation, Foundation Models, LocalAuthentication, Security and DNS-SD — Apple platform frameworks
 
 See `THIRD_PARTY_NOTICES.md` and the vendored license files for details.
-
-### Query, export and collection tools (foundation review branch)
-
-The collection browser now links to a typed filter builder and raw Extended JSON filters, selectable columns, bounded JSON/CSV export with a chosen row limit, and guarded collection creation/removal. See [behavior, limits, validation and QA handoff](docs/query-export-collections.md). Selected synthetic UI workflows have been verified on iPhone/iPad simulators; complete accessibility and real transport checks remain open. An authorized physical-device update was installed and launched, without real database actions.

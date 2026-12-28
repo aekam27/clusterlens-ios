@@ -4,7 +4,7 @@ Ask a question about one open MongoDB collection. Review the proposed read and t
 
 ## Try it in a minute
 
-1. Open the included Xcode project with Xcode 26 or newer. Select **ClusterLens** and run on an iPhone or iPad simulator with iOS 17 or newer. Xcode 27 was used for verification.
+1. Launch the [standalone Mac preview](https://github.com/aekam27/clusterlens-ios/releases/tag/v0.4.0) or open the included Xcode project with Xcode 26 or newer. In Xcode, select **ClusterLens** and run on an iPhone or iPad simulator with iOS 17 or newer. Xcode 27 was used for verification.
 2. Select **Try Ask ClusterLens** on setup, or **Try Ask with sample orders** in Browse. The example has 18 fictional orders and needs no account.
 3. Tap **Which city has the most orders?** and expand **MongoDB · aggregate**. Check the grouping field, collapse the query and tap **Get answer**. Mumbai leads with seven orders.
 4. Tap the new-question icon. Type **How many paid orders are over 500?** and tap **Get answer**. Seven orders match.
@@ -17,10 +17,10 @@ The sample evaluates only its own fixed rows in memory. A connected read uses th
 
 | Question about the sample | Operation | Answer |
 | --- | --- | --- |
-| Show 3 paid orders over 500 | `find` | Up to three matching orders |
-| What is the biggest order? | `findOne` | The order with a total of 2,150 |
+| Show 3 paid orders over 500 | `find` | Orders 1016, 1012 and 1010 |
+| What is the biggest order? | `findOne` | Order 1012 with a total of 2,150 |
 | How many orders are paid? | `countDocuments` | 10 orders |
-| What are the different cities? | `distinct` | Five city names |
+| What are the different cities? | `distinct` | Delhi, Jaipur, Kochi, Mumbai and Pune |
 | Which city has the most orders? | `aggregate` | Mumbai, with 7 orders |
 | Average total by city | `aggregate` | Ranked averages for five cities |
 | Sum total where city is Pune | `aggregate` | 3,690 |
@@ -68,6 +68,8 @@ In a test of `warehouse.orders`, the 43 fictional packages had decreasing update
 Further reading includes [ObjectId ordering](https://www.mongodb.com/docs/manual/reference/bson-types/#objectid), [storage order limitations](https://www.mongodb.com/docs/manual/reference/method/cursor.sort/#return-in-natural-order) and [consistent sorting with a unique tie-breaker](https://www.mongodb.com/docs/manual/reference/method/cursor.sort/#sort-consistency).
 
 ## Review status
+
+[ClusterLens 0.4.0 verification](verification-0.4.md) covers all five approved reads, offline and with a disposable MongoDB instance.
 
 This independent developer preview is intended for technical feedback with fictional data. The iPhone and iPad simulator checks use the actual app. A separate test copy trusted a temporary local certificate to run the native driver against a disposable MongoDB 8.0.12 instance over TLS with the read role. The test certificate and connection details are excluded from this distribution.
 
